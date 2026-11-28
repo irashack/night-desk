@@ -25,6 +25,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/irashack/night-desk/internal/audio"
 	"github.com/irashack/night-desk/internal/auth"
 	"github.com/irashack/night-desk/internal/config"
 	"github.com/irashack/night-desk/internal/editorial"
@@ -51,7 +52,10 @@ type Server struct {
 	Editorial *editorial.Desk // when set, readers may edit their paper's sections
 	Push      *push.Key       // when set, readers may opt in to web push
 	Version   string          // the server's release, shown to apps (reader API)
-	Log       *slog.Logger
+	// Audio signs audio edition URLs; AudioDir holds the rendered files.
+	Audio    *audio.Signer
+	AudioDir string
+	Log      *slog.Logger
 	// Banner, when set, replaces the banner every page shows (the demo's);
 	// NoBanner shows none (the demo's screenshots).
 	Banner    string
@@ -232,6 +236,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /sections", s.protect(http.HandlerFunc(s.sections), false))
 	mux.Handle("POST /sections", s.protect(http.HandlerFunc(s.editSections), false))
 	mux.Handle("GET /img/{image}", s.protect(http.HandlerFunc(s.image), false))
+	mux.HandleFunc("GET /audio/{paper}/{date}/{file}", s.audioFile)
+	mux.Handle("GET /listen/{date}", s.protect(http.HandlerFunc(s.listen), false))
+	mux.Handle("GET /p/{paper}/listen/{date}", s.protect(http.HandlerFunc(s.listen), false))
 	mux.Handle("POST /feedback", s.protect(http.HandlerFunc(s.feedback), false))
 	mux.Handle("GET /push/open", s.protect(http.HandlerFunc(s.pushOpen), false))
 	mux.Handle("POST /push/subscribe", s.protect(http.HandlerFunc(s.pushSubscribe), false))

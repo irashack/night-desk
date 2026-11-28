@@ -214,10 +214,44 @@ GET_ITEM_SCHEMA = _schema(
      "id": {"type": "string", "pattern": r"^[a-z0-9][a-z0-9-]{0,63}$"}},
     ("date", "id"))
 
+AUDIO_SCRIPT_SCHEMA = _schema(
+    "nightdesk_audio_script",
+    "Write the audio edition of a published edition: a five-minute public-radio news update "
+    "(about 750 words) that the paper's anchor and correspondents read. Only for papers whose "
+    "nightdesk_paper shows audio: true; call it after publishing. Each line is one spoken turn of "
+    "one to three sentences: who (\"anchor\" or a correspondent role from the paper's voice block), "
+    "items (the edition item ids it draws on; [] for the greeting and sign-off) and text. The "
+    "first line greets with the date and says the voices are AI-generated. The anchor reads four "
+    "to six headlines, then asks a correspondent real questions about one or two stories "
+    "(\"Michael, how bad is it?\"); frame an opinion item as opinion (\"In an opinion piece, ... "
+    "argues ...\"); close with the voice block's sign_off. Write for the ear: contractions, "
+    "numbers as words, no abbreviations or parentheses, at least four words per turn (fold a "
+    "reaction into a sentence: \"Wait, four requests? That's it?\"). Every capitalised name and "
+    "number must come from the items that line cites. Optional per line: gap (seconds of "
+    "silence before it, 0-2) and speed (0.5-2 or a name from the voice block's speeds). On 422 "
+    "fix errors[].path and rule and resend; warnings are advice. Without a script, the server "
+    "reads the headlines instead.",
+    {"date": _date_property(),
+     "lines": {"type": "array", "minItems": 3, "maxItems": 120, "items": {
+         "type": "object", "additionalProperties": False, "required": ["who", "items", "text"],
+         "properties": {"who": {"type": "string"}, "items": {"type": "array", "items": {"type": "string"}},
+                        "text": {"type": "string", "maxLength": 500},
+                        "gap": {"type": "number", "minimum": 0, "maximum": 2},
+                        "speed": {"type": ["number", "string"]}}}}},
+    ("date", "lines"))
+GET_AUDIO_SCHEMA = _schema(
+    "nightdesk_get_audio",
+    "Read a published edition's audio state: off, waiting (for your script or the headlines' "
+    "turn), ready (kind update or headlines, duration and chapters) or failed, with any problems "
+    "that stopped a stored script from being used.",
+    {"date": _date_property()}, ("date",))
+
 EDIT_SCHEMA = _schema(
     "nightdesk_edit_paper",
     "Change the paper itself when your person asks: masthead, place, brief, deadline (HH:MM), "
-    "motto guidance, sections or boxes. Send only the fields to change; sections replaces the "
+    "motto guidance, sections, boxes or voice (the audio edition's cast: anchor {name, voice, "
+    "speed}, correspondents [{role, name, voice, speed}], tone, sign_off with {weekday}, pronounce "
+    "{word: phonemes}, speeds {name: number}; shape it from your own persona). Send only the fields to change; sections replaces the "
     "whole ordered list (1-16 of key, title, required, optional brief; keep existing keys for "
     "unchanged sections), boxes merges field by field (weather, sun, solunar, markets), null "
     "clears an optional field. Plain text only, no HTML or Markdown links. Saved as a new "
@@ -228,7 +262,7 @@ EDIT_SCHEMA = _schema(
                  "properties": {"masthead": {"type": "string"}, "place": {"type": ["string", "null"]},
                                 "brief": {"type": ["string", "null"]}, "deadline": {"type": ["string", "null"]},
                                 "motto": {"type": ["object", "null"]}, "sections": {"type": "array", "items": {"type": "object"}},
-                                "boxes": {"type": "object"},
+                                "boxes": {"type": "object"}, "voice": {"type": ["object", "null"]},
                                 "expected_revision": {"type": "integer", "minimum": 0}}}},
     ("changes",))
 REVISIONS_SCHEMA = _schema(
@@ -582,6 +616,17 @@ def _get_item(args):
     return _request("GET", "/items/" + date + "/" + item_id, include_status=True)
 
 
+def _audio_script(args):
+    date, lines = _date(args), args.get("lines")
+    if not isinstance(lines, list) or not lines:
+        raise NightDeskError("invalid_lines: expected a non-empty array of {who, items, text}")
+    return _request("PUT", "/editions/" + date + "/audio", body={"lines": lines})
+
+
+def _get_audio(args):
+    return _request("GET", "/editions/" + _date(args) + "/audio")
+
+
 def _edit(args):
     changes = args.get("changes")
     if not isinstance(changes, dict) or not changes:
@@ -680,6 +725,14 @@ def nightdesk_get_item(args, **_kwargs):
     return _handle(_get_item, args)
 
 
+def nightdesk_audio_script(args, **_kwargs):
+    return _handle(_audio_script, args)
+
+
+def nightdesk_get_audio(args, **_kwargs):
+    return _handle(_get_audio, args)
+
+
 def nightdesk_edit_paper(args, **_kwargs):
     return _handle(_edit, args)
 
@@ -702,7 +755,9 @@ def register(ctx):
              (GET_NOTES_SCHEMA, nightdesk_get_notes),
              (LIST_EDITIONS_SCHEMA, nightdesk_list_editions),
              (GET_EDITION_SCHEMA, nightdesk_get_edition),
-             (GET_ITEM_SCHEMA, nightdesk_get_item))
+             (GET_ITEM_SCHEMA, nightdesk_get_item),
+             (AUDIO_SCRIPT_SCHEMA, nightdesk_audio_script),
+             (GET_AUDIO_SCHEMA, nightdesk_get_audio))
     for schema, handler in reads:
         ctx.register_tool(name=schema["name"], toolset="nightdesk", schema=schema, handler=handler)
     # A separate toolset: jobs that read untrusted pages (scouts, the editor) name

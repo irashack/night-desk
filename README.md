@@ -56,6 +56,12 @@ OpenAI-compatible API, or Claude).
   archive search (by words, writer, a column's stance or the other outlets that
   covered a story), saved items, per-item feedback, push notifications when
   the paper lands, and a complete no-JavaScript fallback.
+- **An audio edition, if you want it.** A five-minute spoken update in the style
+  of public radio: an anchor reads the headlines and questions a correspondent or
+  two, from a script the paper's agent writes and the server checks against the
+  edition (or the plain headlines when there is none). It renders through any
+  OpenAI-compatible speech server, such as the free, CPU-friendly Kokoro, and
+  plays in the reader and the native app. Off by default, on per paper.
 - **Coverage lean, if you want it.** Sections can show which side of the spectrum
   covered a story and flag blindspots, from a ratings file you provide.
 - **Built to be safe to run.** One Go binary and SQLite. Fetching and model calls

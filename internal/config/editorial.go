@@ -21,16 +21,17 @@ type Editorial struct {
 	Motto    *Motto    `json:"motto,omitempty"`
 	Sections []Section `json:"sections"`
 	Boxes    Boxes     `json:"boxes"`
+	Voice    *Voice    `json:"voice,omitempty"`
 }
 
 func (p Paper) Editorial() Editorial {
-	return Editorial{p.Masthead, p.Place, p.Brief, p.Deadline, p.Motto, p.Sections, p.Boxes}
+	return Editorial{p.Masthead, p.Place, p.Brief, p.Deadline, p.Motto, p.Sections, p.Boxes, p.Voice}
 }
 
 // WithEditorial returns a copy of p carrying e's editorial fields.
 func (p Paper) WithEditorial(e Editorial) Paper {
-	p.Masthead, p.Place, p.Brief, p.Deadline, p.Motto, p.Sections, p.Boxes =
-		e.Masthead, e.Place, e.Brief, e.Deadline, e.Motto, e.Sections, e.Boxes
+	p.Masthead, p.Place, p.Brief, p.Deadline, p.Motto, p.Sections, p.Boxes, p.Voice =
+		e.Masthead, e.Place, e.Brief, e.Deadline, e.Motto, e.Sections, e.Boxes, e.Voice
 	return p
 }
 
@@ -69,6 +70,9 @@ func (e Editorial) check(add func(p, r string), b string, allowOPML bool) {
 	}
 	if len(e.Sections) > MaxSections {
 		add(b+"sections", fmt.Sprintf("must contain at most %d sections", MaxSections))
+	}
+	if e.Voice != nil {
+		e.Voice.check(add, b+"voice.")
 	}
 	keys := map[string]bool{}
 	for j, s := range e.Sections {

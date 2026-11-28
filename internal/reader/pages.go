@@ -94,6 +94,8 @@ type view struct {
 	Papers []paperLink
 	// Spot names the illustration of an empty page: moon, paper or mug.
 	Spot string
+	// Audio is the edition's audio player, when it has one.
+	Audio *audioView
 	// Story is the reading view's story, set only on that page.
 	Story *storyView
 	// Account and Admin link a local account's pages; SignOut offers sign-out
@@ -238,6 +240,7 @@ func (s *Server) editionView(r *http.Request, date string) (view, error) {
 		return v, err
 	}
 	v.Date = date
+	v.Audio = s.audioFor(r, date)
 	v.Dateline = parsed.Format("Monday, January 2, 2006")
 	v.Motto = ed.Motto
 	sections := editionSections(v.Paper, ed, layout)

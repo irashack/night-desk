@@ -1,6 +1,6 @@
 name: nightdesk
-version: 1.3.1
-description: A thin adapter over the Night Desk agent protocol for paper configuration, candidates, drafts, review, reader notes, editions and feedback.
+version: 1.4.0
+description: A thin adapter over the Night Desk agent protocol for paper configuration, candidates, drafts, review, reader notes, editions, audio scripts and feedback.
 provides_tools:
   - nightdesk_paper
   - nightdesk_publish_edition
@@ -12,6 +12,8 @@ provides_tools:
   - nightdesk_list_editions
   - nightdesk_get_edition
   - nightdesk_get_item
+  - nightdesk_audio_script
+  - nightdesk_get_audio
   - nightdesk_edit_paper
   - nightdesk_paper_revisions
   - nightdesk_restore_paper

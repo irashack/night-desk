@@ -65,6 +65,8 @@ draft and notes writes. Enable only the ones an agent needs.
 | `nightdesk_list_editions` | `GET /api/v1/editions?before=&limit=` |
 | `nightdesk_get_edition` | `GET /api/v1/editions/{date}` |
 | `nightdesk_get_item` | `GET /api/v1/items/{date}/{id}` |
+| `nightdesk_audio_script` | `PUT /api/v1/editions/{date}/audio` |
+| `nightdesk_get_audio` | `GET /api/v1/editions/{date}/audio` |
 
 `nightdesk-edit` (paper configuration):
 
@@ -134,6 +136,13 @@ Every other limit stays in the schema. A null or missing `edition` returns
 `invalid_edition: edition is required; ...` without contacting the server, since
 the edition is the request body; a validating host reports it as a type error
 first.
+
+Plugin 1.4.0 (Night Desk 0.14.0) adds the audio edition:
+`nightdesk_audio_script` sends the spoken update's script for a published edition
+(the rules are in [Configuration](../../docs/configuration.md#audio-edition)) and
+`nightdesk_get_audio` reads its state. `nightdesk_edit_paper` accepts `voice`, the
+paper's cast and tone, which an agent may shape from its own persona.
+`prompts/editor.md` gains an "Audio edition" step for papers with `audio: true`.
 
 Upgrading a deployment: replace the plugin files, then give author-role editors
 and scouts the current `prompts/editor.md` and `prompts/scout.md`. A deployment
