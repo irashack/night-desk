@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -49,6 +50,7 @@ type Server struct {
 	Weather   *weather.Client
 	Editorial *editorial.Desk // when set, readers may edit their paper's sections
 	Push      *push.Key       // when set, readers may opt in to web push
+	Version   string          // the server's release, shown to apps (reader API)
 	Log       *slog.Logger
 	// Banner, when set, replaces the banner every page shows (the demo's);
 	// NoBanner shows none (the demo's screenshots).
@@ -72,6 +74,9 @@ type Server struct {
 	registrations  map[[32]byte]ceremony
 	ambient        map[string]string
 	lastGroups     map[string]string
+	// grants are app sign-ins confirmed in the browser, waiting for the app
+	// to exchange their code (appauth.go).
+	grants map[[32]byte]grant
 }
 
 // New builds the reader for the configured sign-in mode. Only oidc contacts
@@ -213,6 +218,9 @@ func (s *Server) Handler() http.Handler {
 		// Proxy and none sign in on every request; there is no sign-in page.
 		mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/", http.StatusSeeOther) })
 	}
+	mux.Handle("GET /app/authorize", s.protect(http.HandlerFunc(s.appAuthorize), false))
+	mux.Handle("POST /app/authorize", s.protect(http.HandlerFunc(s.appAuthorizeSubmit), false))
+	s.apiRoutes(mux)
 	mux.HandleFunc("GET /static/", s.static)
 	mux.HandleFunc("GET /sw.js", s.static)
 	mux.Handle("POST /logout", s.protect(http.HandlerFunc(s.logout), true))
@@ -336,9 +344,24 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 // returnPath accepts where sign-in should land afterwards: only a paper page
-// on this site (/p/{paper}/...), never another origin.
+// on this site (/p/{paper}/...) or an app's sign-in request (/app/authorize),
+// never another origin.
 func returnPath(next string) string {
-	if len(next) > 512 || !strings.HasPrefix(next, "/p/") || strings.ContainsAny(next, "\\\x00\r\n") {
+	if len(next) > 1024 || strings.ContainsAny(next, "\\\x00\r\n") {
+		return ""
+	}
+	if strings.HasPrefix(next, "/app/authorize?") {
+		u, err := url.Parse(next)
+		if err != nil || u.Path != "/app/authorize" || u.Scheme != "" || u.Host != "" || u.User != nil {
+			return ""
+		}
+		// Only well-formed requests come back; a bad one has nothing to resume.
+		if _, problem := parseAuthorize(u.Query()); problem != "" {
+			return ""
+		}
+		return u.RequestURI()
+	}
+	if len(next) > 512 || !strings.HasPrefix(next, "/p/") {
 		return ""
 	}
 	u, err := url.Parse(next)
@@ -477,10 +500,16 @@ func (s *Server) protect(next http.Handler, unmappedOK bool) http.Handler {
 
 // signInAgain is the sign-in page with a way back to the paper page asked for.
 func signInAgain(w http.ResponseWriter, r *http.Request) {
+	signInFor(w, r, "Sign in again to read this paper.")
+}
+
+// signInFor is the sign-in page that returns to the request afterwards, with
+// tagline in place of the usual one.
+func signInFor(w http.ResponseWriter, r *http.Request, tagline string) {
 	page := signIn
 	if next := returnPath(r.URL.RequestURI()); next != "" {
 		page = strings.Replace(page, `<a href="/login">`, `<a href="/login?next=`+template.HTMLEscapeString(url.QueryEscape(next))+`">`, 1)
-		page = strings.Replace(page, `Your paper, set overnight.`, `Sign in again to read this paper.`, 1)
+		page = strings.Replace(page, `Your paper, set overnight.`, template.HTMLEscapeString(tagline), 1)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusUnauthorized)
@@ -502,6 +531,11 @@ func (s *Server) unauthorized(w http.ResponseWriter, r *http.Request) {
 		return
 	case config.AuthProxy:
 		s.renderAuth(w, http.StatusUnauthorized, authView{Page: "message", Title: "Sign in through your proxy", Logout: true, Error: "This Night Desk signs readers in through a reverse proxy, and this request did not come through it signed in."})
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/app/authorize" {
+		// An app's sign-in comes back to its confirmation after the provider.
+		signInFor(w, r, "Sign in to connect the Night Desk app.")
 		return
 	}
 	unauthorized(w, r)
@@ -617,31 +651,39 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 var imageName = regexp.MustCompile(`^[a-f0-9]{64}\.jpg$`)
 
 func (s *Server) image(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("image")
-	if !imageName.MatchString(name) {
+	file, err := s.imageFile(r)
+	if errors.Is(err, errNotInPaper) {
 		http.NotFound(w, r)
 		return
 	}
+	if err != nil {
+		http.Error(w, "Reader unavailable", 500)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	http.ServeFile(w, r, file)
+}
+
+// imageFile finds the stored image the request names among the papers the
+// session reads: errNotInPaper when none of them has it.
+func (s *Server) imageFile(r *http.Request) (string, error) {
+	name := r.PathValue("image")
+	if !imageName.MatchString(name) {
+		return "", errNotInPaper
+	}
 	sha := strings.TrimSuffix(name, ".jpg")
 	// Image links carry no paper, so any paper the session reads may serve one.
-	var ok bool
 	for _, a := range current(r).scope.Papers() {
 		scope, _ := current(r).scope.For(a.Paper)
 		found, err := s.Store.HasImage(r.Context(), scope.PaperScope(), sha)
 		if err != nil {
-			http.Error(w, "Reader unavailable", 500)
-			return
+			return "", err
 		}
-		if ok = found; ok {
-			break
+		if found {
+			return filepath.Join(s.Config().Server.DataDir, "images", sha[:2], name), nil
 		}
 	}
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	http.ServeFile(w, r, filepath.Join(s.Config().Server.DataDir, "images", sha[:2], name))
+	return "", errNotInPaper
 }
 func (s *Server) manifest(w http.ResponseWriter, r *http.Request) {
 	b, _ := fs.ReadFile(web.Files, "manifest.webmanifest")

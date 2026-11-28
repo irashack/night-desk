@@ -107,9 +107,11 @@ func Run(ctx context.Context, o Options) error {
 	apiServer := &api.Server{Store: db, Config: desk.Config, Images: &artFetcher{dataDir: dir}, Log: o.Log, Editorial: desk}
 	mux := http.NewServeMux()
 	apiHandler := apiServer.Handler()
+	readerHandler := readerServer.Handler()
 	mux.Handle("/api/", apiHandler)
 	mux.Handle("/api", apiHandler)
-	mux.Handle("/", readerServer.Handler())
+	mux.Handle("/api/reader/", readerHandler)
+	mux.Handle("/", readerHandler)
 	server := &http.Server{Handler: reader.Headers(mux), ReadHeaderTimeout: 5 * time.Second}
 	serving := make(chan error, 1)
 	go func() { serving <- server.Serve(listener) }()

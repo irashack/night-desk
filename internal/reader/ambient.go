@@ -100,7 +100,7 @@ func (s *Server) ambientSession(w http.ResponseWriter, r *http.Request, cfg *con
 			// Group membership is re-read from the proxy at least once a
 			// group lifetime, and at once when it changes.
 			(!checked || session.Created.Add(cfg.GroupLifetime()).After(s.now()))
-		return fresh && session.Issuer == issuer && session.Subject == subject && session.GroupsChecked == checked && slices.Equal(session.Groups, groups)
+		return fresh && session.Client == "" && session.Issuer == issuer && session.Subject == subject && session.GroupsChecked == checked && slices.Equal(session.Groups, groups)
 	}
 	if checked {
 		// A browser may keep an older session with these same groups while
