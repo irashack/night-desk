@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/irashack/night-desk/internal/api"
+	"github.com/irashack/night-desk/internal/audio"
 	"github.com/irashack/night-desk/internal/config"
 	"github.com/irashack/night-desk/internal/editorial"
 	"github.com/irashack/night-desk/internal/images"
@@ -239,7 +240,17 @@ func serve(manager *config.Manager, db *store.Store, log *slog.Logger) int {
 		return 1
 	}
 	readerServer.Push = pushKey
-	apiServer := &api.Server{Store: db, Config: desk.Config, Images: images.New(c.Server.DataDir), Log: log, Editorial: desk}
+	// The audio URL key signs links to audio editions, which iOS's media
+	// player fetches without the session cookie.
+	audioSigner, e := audio.LoadSigner(c.Server.DataDir)
+	if e != nil {
+		log.Error("audio URL key unavailable")
+		return 1
+	}
+	audioDir := filepath.Join(c.Server.DataDir, "audio")
+	readerServer.Audio, readerServer.AudioDir = audioSigner, audioDir
+	audioWake := make(chan struct{}, 1)
+	apiServer := &api.Server{Store: db, Config: desk.Config, Images: images.New(c.Server.DataDir), Log: log, Editorial: desk, AudioWake: audioWake, AudioDir: audioDir}
 	operatorHandler, e := operator.New(db, desk.Config)
 	if e != nil {
 		log.Error("operator initialization failed", "error", e)
@@ -278,7 +289,12 @@ func serve(manager *config.Manager, db *store.Store, log *slog.Logger) int {
 		defer close(pushDone)
 		(&push.Loop{Key: pushKey, Store: db, Config: desk.Config, Log: log}).Run(ctx)
 	}()
-	defer func() { stop(); <-schedulerDone; <-deliveryDone; <-pushDone }()
+	audioDone := make(chan struct{})
+	go func() {
+		defer close(audioDone)
+		(&audio.Loop{Store: db, Config: desk.Config, Dir: audioDir, Log: log, Wake: audioWake}).Run(ctx)
+	}()
+	defer func() { stop(); <-schedulerDone; <-deliveryDone; <-pushDone; <-audioDone }()
 	go func() { done <- server.Serve(listener) }()
 	log.Info("server started", "listen", c.Server.Listen)
 	select {

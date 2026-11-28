@@ -156,7 +156,15 @@ for this reader), `sign_in_again` (403), `private_only` (403), `not_found`,
   "almanac": {"sunrise": "2026-11-28T06:58:00-06:00", "sunset": "…", "phase": "Waxing gibbous", "illumination": 0.82},
   "checked": "6:12 am",
   "unreviewed": false,
-  "previous": {"date": "2026-11-27"}
+  "previous": {"date": "2026-11-27"},
+  "audio": {
+    "url": "/audio/daily/2026-11-28/3f2a9c0d1e4b5a67.flac?exp=1764400000&sig=…",
+    "expires_at": "2026-11-29T06:30:00Z",
+    "duration_seconds": 272,
+    "kind": "update",
+    "chapters": [{"title": "Headlines", "start_seconds": 0},
+                 {"title": "pCloud confirms an attack on its password manager", "start_seconds": 31.5, "item": "pcloud-attack"}]
+  }
 }
 ```
 
@@ -166,6 +174,13 @@ for this reader), `sign_in_again` (403), `private_only` (403), `not_found`,
 - `markets` follows the edition schema's `boxes.markets`.
 - `unreviewed` says the edition was published without the reviewer's pass.
 - `previous` is `null` for the first edition.
+- `audio` appears when the paper has an audio edition and this date's is
+  rendered. `url` is relative to the server and signed: it plays with no
+  `Authorization` header or cookie (AVPlayer sends neither) until `expires_at`,
+  12 hours after the response; read the edition again for a fresh one. The file
+  is FLAC and answers range requests. `kind` is `update` (the agent's anchor and
+  correspondents) or `headlines` (the template). Each chapter starts a story;
+  `item` names it.
 
 **Items** are the [edition schema v2](../../schema/edition-v2.json) item (`id`,
 `kind`, `title`, `summary`, `why`, `source`, `byline`, `sources`, `url`, `minutes`,

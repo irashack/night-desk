@@ -31,6 +31,11 @@ type Server struct {
 	Log    *slog.Logger
 	// Editorial, when set, lets each paper's agent edit its editorial fields.
 	Editorial *editorial.Desk
+	// AudioWake, when set, is signalled after a script arrives so the audio
+	// loop renders it at once.
+	AudioWake chan struct{}
+	// AudioDir holds rendered audio files, so status can tell a missing one.
+	AudioDir string
 	// Now, when set, replaces the clock for draft run claims (tests).
 	Now func() time.Time
 }
@@ -206,6 +211,10 @@ type paperView struct {
 	Sections     []config.Section       `json:"sections"`
 	Timezone     string                 `json:"timezone"`
 	Boxes        config.Boxes           `json:"boxes"`
+	// Audio says whether the paper gets an audio edition (operator opt-in);
+	// Voice is its cast and tone, which the agent may edit.
+	Audio bool          `json:"audio"`
+	Voice *config.Voice `json:"voice,omitempty"`
 	// Revision is the paper's current editorial revision (0: never edited);
 	// Edited says whether an agent revision rather than the declaration is in effect.
 	Revision         *int64    `json:"revision,omitempty"`
@@ -221,7 +230,7 @@ func (s *Server) paperViewAt(p config.Paper, revision int64) paperView {
 }
 
 func (s *Server) paperView(p config.Paper) paperView {
-	v := paperView{AgentRole: p.Role(), DeadlinePolicy: p.Policy(), DraftLead: p.DraftLead, Masthead: p.Masthead, Place: p.Place, Units: p.Units, Locale: p.Locale, Brief: p.Brief, Deadline: p.Deadline, Motto: p.Motto, Sections: p.Sections, Timezone: p.Timezone, Boxes: p.Boxes, Sources: p.Sources, RetentionDays: p.RetentionDays, Gather: nil, Filters: p.Filters}
+	v := paperView{AgentRole: p.Role(), DeadlinePolicy: p.Policy(), DraftLead: p.DraftLead, Masthead: p.Masthead, Place: p.Place, Units: p.Units, Locale: p.Locale, Brief: p.Brief, Deadline: p.Deadline, Motto: p.Motto, Sections: p.Sections, Timezone: p.Timezone, Boxes: p.Boxes, Voice: p.Voice, Audio: s.Config().AudioOn(p), Sources: p.Sources, RetentionDays: p.RetentionDays, Gather: nil, Filters: p.Filters}
 	if len(s.Config().Gather.AllowPrivate) > 0 {
 		g := s.Config().Gather
 		v.Gather = &g

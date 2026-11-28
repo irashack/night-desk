@@ -102,6 +102,16 @@ Everything is one Go binary, `nightdesk`, run in different roles.
   and secret rotation. A second outbox sends one VAPID-signed web push to
   each subscribed device the first time a date is published as the paper's newest
   edition.
+- **Audio edition.** For a paper that opts in, a loop in the server renders the
+  newest edition as a short spoken update: the agent's script (submitted after
+  publication and checked against the edition: every turn cites items in it, and
+  its names and numbers come from those items) or, failing that, a headlines
+  briefing built from the edition by code. The server calls an OpenAI-compatible
+  speech API one turn at a time, joins and loudness-normalises the clips in Go and
+  writes FLAC, since the image carries no ffmpeg. The file is served to signed,
+  12-hour URLs rather than to the session cookie, because iOS plays media through
+  a loader that drops HttpOnly cookies. The server still never calls a language
+  model: the script's words come from the agent or the template.
 - **MCP client (`nightdesk mcp`).** A stdio MCP server for agent hosts that speak
   MCP. It is a pure HTTP client of the agent API: it holds a key, has no database
   access, and the server still enforces capabilities and validation. HTTP routes,
@@ -146,7 +156,10 @@ exception covers only requests for that destination that come from the
 operator's configuration or from the same destination: a public feed's item, a
 public page's AMP link and a public redirect never reach it. Image fetches are HTTPS-only with timeouts and a 5 MB cap; push sends follow
 no redirects. The server's own outbound traffic is short and listed: image
-retention at publish, OIDC discovery, weather, webhook delivery and web push.
+retention at publish, OIDC discovery, weather, webhook delivery, web push and,
+when the operator configures one, the text-to-speech service that renders audio
+editions (`server.audio.base_url`, the operator's own address, sent only script
+text; no redirects are followed).
 
 **Readers are (issuer, subject), never email.** A reader is the verified OIDC
 issuer and subject pair declared in the paper's configuration, so a changed or

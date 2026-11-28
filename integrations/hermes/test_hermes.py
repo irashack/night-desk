@@ -182,6 +182,19 @@ class PluginTests(unittest.TestCase):
             self.assert_request("PUT", "/api/v1/editions/2026-10-27", EDITION)
         self.assertEqual(self.server.calls[0], self.server.calls[1])
 
+    def test_audio_script_and_state(self):
+        lines = [{"who": "anchor", "items": [], "text": "Good morning, read by AI voices from today's paper."},
+                 {"who": "security", "items": ["story-a"], "text": "Thanks, Isabel, here is the story."}]
+        response = {"date": "2026-10-27", "state": "waiting", "script": True}
+        self.assertEqual(self.call(plugin.nightdesk_audio_script, {"date": "2026-10-27", "lines": lines}, response, 202),
+                         {"ok": True, **response})
+        self.assert_request("PUT", "/api/v1/editions/2026-10-27/audio", {"lines": lines})
+        self.assertEqual(self.call(plugin.nightdesk_get_audio, {"date": "2026-10-27"}, response), {"ok": True, **response})
+        self.assert_request("GET", "/api/v1/editions/2026-10-27/audio")
+        calls = len(self.server.calls)
+        self.assertFalse(self.call(plugin.nightdesk_audio_script, {"date": "2026-10-27", "lines": []})["ok"])
+        self.assertEqual(len(self.server.calls), calls)
+
     def test_schema_2_editions_pass_through(self):
         response = {"date": "2026-10-27", "warnings": []}
         self.assertEqual(self.call(plugin.nightdesk_publish_edition,
@@ -712,6 +725,8 @@ class RegistrationTests(unittest.TestCase):
             "nightdesk_list_editions": (plugin.nightdesk_list_editions, "nightdesk"),
             "nightdesk_get_edition": (plugin.nightdesk_get_edition, "nightdesk"),
             "nightdesk_get_item": (plugin.nightdesk_get_item, "nightdesk"),
+            "nightdesk_audio_script": (plugin.nightdesk_audio_script, "nightdesk"),
+            "nightdesk_get_audio": (plugin.nightdesk_get_audio, "nightdesk"),
             "nightdesk_edit_paper": (plugin.nightdesk_edit_paper, "nightdesk-edit"),
             "nightdesk_paper_revisions": (plugin.nightdesk_paper_revisions, "nightdesk-edit"),
             "nightdesk_restore_paper": (plugin.nightdesk_restore_paper, "nightdesk-edit"),

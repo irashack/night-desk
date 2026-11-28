@@ -33,6 +33,16 @@ a migration. Changes made since the snapshot are absent after rollback.
 
 ## Release notes that need action
 
+### 0.14: audio edition (opt-in)
+
+Nothing changes until you opt in. Migration `028_edition_audio` adds an empty
+table, and the first start writes `data_dir/audio-url.key`. To turn the audio
+edition on, add `server.audio` and `audio: true` to a paper (see
+[Configuration](configuration.md#audio-edition)), allow the server to reach the
+speech service, and, behind an authenticating proxy, let `/audio/` through. Rendered
+files under `data_dir/audio/` and the URL key are regenerable: backups need not
+keep them, and a rollback to 0.13 simply ignores them.
+
 ### 0.9: feedback names readers by an opaque id
 
 `GET /api/v1/feedback` (MCP `get_feedback`) no longer returns `reader_issuer`

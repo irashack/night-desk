@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"github.com/irashack/night-desk/internal/audio"
 	"reflect"
 	"strconv"
 	"strings"
@@ -156,6 +157,9 @@ func schemaForType(t reflect.Type, inline bool) map[string]any {
 	}
 	if t == reflect.TypeFor[json.RawMessage]() {
 		return map[string]any{}
+	}
+	if t == reflect.TypeFor[audio.Speed]() {
+		return map[string]any{"oneOf": []any{map[string]any{"type": "number", "minimum": 0.5, "maximum": 2}, map[string]any{"type": "string", "description": "a name from the voice block's speeds"}}}
 	}
 	s := map[string]any{}
 	switch t.Kind() {

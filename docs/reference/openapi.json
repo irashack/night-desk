@@ -3746,6 +3746,783 @@
         "x-nightdesk-capability": "publish"
       }
     },
+    "/api/v1/editions/{date}/audio": {
+      "get": {
+        "operationId": "get_audio",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "chapters": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "item": {
+                            "type": "string"
+                          },
+                          "start_seconds": {
+                            "type": "number"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "start_seconds"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "date": {
+                      "type": "string"
+                    },
+                    "duration_seconds": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "update",
+                        "headlines"
+                      ],
+                      "type": "string"
+                    },
+                    "problems": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "rule"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "rendered_at": {
+                      "type": "string"
+                    },
+                    "script": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "enum": [
+                        "off",
+                        "waiting",
+                        "ready",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "rule"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "date",
+                    "state",
+                    "script"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "errors": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "rule"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "warnings": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "rule"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "errors"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation failed; correct each path and rule, then retry"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          }
+        },
+        "summary": "Read a published edition's audio state: waiting, ready (with chapters) or failed, and any script problems",
+        "x-nightdesk-capability": "read"
+      },
+      "put": {
+        "operationId": "put_audio_script",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "lines": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "gap": {
+                          "anyOf": [
+                            {
+                              "maximum": 2,
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "items": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 8,
+                          "type": [
+                            "array",
+                            "null"
+                          ]
+                        },
+                        "speed": {
+                          "anyOf": [
+                            {
+                              "oneOf": [
+                                {
+                                  "maximum": 2,
+                                  "minimum": 0.5,
+                                  "type": "number"
+                                },
+                                {
+                                  "description": "a name from the voice block's speeds",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "text": {
+                          "maxLength": 500,
+                          "type": "string"
+                        },
+                        "who": {
+                          "maxLength": 24,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "who",
+                        "items",
+                        "text"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 120,
+                    "minItems": 3,
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "lines"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "chapters": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "item": {
+                            "type": "string"
+                          },
+                          "start_seconds": {
+                            "type": "number"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "start_seconds"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "date": {
+                      "type": "string"
+                    },
+                    "duration_seconds": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "update",
+                        "headlines"
+                      ],
+                      "type": "string"
+                    },
+                    "problems": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "rule"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "rendered_at": {
+                      "type": "string"
+                    },
+                    "script": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "enum": [
+                        "off",
+                        "waiting",
+                        "ready",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "rule"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "date",
+                    "state",
+                    "script"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "errors": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "rule"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "warnings": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "rule"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "errors"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation failed; correct each path and rule, then retry"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          }
+        },
+        "summary": "Submit the audio edition's script for a published edition; the server checks it against the edition and renders it",
+        "x-nightdesk-capability": "publish"
+      }
+    },
     "/api/v1/events": {
       "get": {
         "operationId": "list_events",
@@ -5587,6 +6364,9 @@
                     "agent_role": {
                       "type": "string"
                     },
+                    "audio": {
+                      "type": "boolean"
+                    },
                     "boxes": {
                       "additionalProperties": false,
                       "properties": {
@@ -5958,6 +6738,82 @@
                     },
                     "units": {
                       "type": "string"
+                    },
+                    "voice": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "anchor": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "role": {
+                                  "type": "string"
+                                },
+                                "speed": {
+                                  "type": "number"
+                                },
+                                "voice": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "correspondents": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "role": {
+                                    "type": "string"
+                                  },
+                                  "speed": {
+                                    "type": "number"
+                                  },
+                                  "voice": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": [
+                                "array",
+                                "null"
+                              ]
+                            },
+                            "pronounce": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "sign_off": {
+                              "type": "string"
+                            },
+                            "speeds": {
+                              "additionalProperties": {
+                                "type": "number"
+                              },
+                              "type": "object"
+                            },
+                            "tone": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "anchor"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -5970,7 +6826,8 @@
                     "masthead",
                     "sections",
                     "timezone",
-                    "boxes"
+                    "boxes",
+                    "audio"
                   ],
                   "type": "object"
                 }
@@ -6373,6 +7230,82 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "voice": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "anchor": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "role": {
+                                "type": "string"
+                              },
+                              "speed": {
+                                "type": "number"
+                              },
+                              "voice": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "correspondents": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "role": {
+                                  "type": "string"
+                                },
+                                "speed": {
+                                  "type": "number"
+                                },
+                                "voice": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "pronounce": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "sign_off": {
+                            "type": "string"
+                          },
+                          "speeds": {
+                            "additionalProperties": {
+                              "type": "number"
+                            },
+                            "type": "object"
+                          },
+                          "tone": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "anchor"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "type": "object"
@@ -6390,6 +7323,9 @@
                   "properties": {
                     "agent_role": {
                       "type": "string"
+                    },
+                    "audio": {
+                      "type": "boolean"
                     },
                     "boxes": {
                       "additionalProperties": false,
@@ -6762,6 +7698,82 @@
                     },
                     "units": {
                       "type": "string"
+                    },
+                    "voice": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "anchor": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "role": {
+                                  "type": "string"
+                                },
+                                "speed": {
+                                  "type": "number"
+                                },
+                                "voice": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "correspondents": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "role": {
+                                    "type": "string"
+                                  },
+                                  "speed": {
+                                    "type": "number"
+                                  },
+                                  "voice": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": [
+                                "array",
+                                "null"
+                              ]
+                            },
+                            "pronounce": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "sign_off": {
+                              "type": "string"
+                            },
+                            "speeds": {
+                              "additionalProperties": {
+                                "type": "number"
+                              },
+                              "type": "object"
+                            },
+                            "tone": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "anchor"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -6774,7 +7786,8 @@
                     "masthead",
                     "sections",
                     "timezone",
-                    "boxes"
+                    "boxes",
+                    "audio"
                   ],
                   "type": "object"
                 }
@@ -7559,6 +8572,9 @@
                     "agent_role": {
                       "type": "string"
                     },
+                    "audio": {
+                      "type": "boolean"
+                    },
                     "boxes": {
                       "additionalProperties": false,
                       "properties": {
@@ -7930,6 +8946,82 @@
                     },
                     "units": {
                       "type": "string"
+                    },
+                    "voice": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "anchor": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "role": {
+                                  "type": "string"
+                                },
+                                "speed": {
+                                  "type": "number"
+                                },
+                                "voice": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "correspondents": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "role": {
+                                    "type": "string"
+                                  },
+                                  "speed": {
+                                    "type": "number"
+                                  },
+                                  "voice": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": [
+                                "array",
+                                "null"
+                              ]
+                            },
+                            "pronounce": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "sign_off": {
+                              "type": "string"
+                            },
+                            "speeds": {
+                              "additionalProperties": {
+                                "type": "number"
+                              },
+                              "type": "object"
+                            },
+                            "tone": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "anchor"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -7942,7 +9034,8 @@
                     "masthead",
                     "sections",
                     "timezone",
-                    "boxes"
+                    "boxes",
+                    "audio"
                   ],
                   "type": "object"
                 }
@@ -8356,6 +9449,82 @@
                                     "type": [
                                       "array",
                                       "null"
+                                    ]
+                                  },
+                                  "voice": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "anchor": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "role": {
+                                                "type": "string"
+                                              },
+                                              "speed": {
+                                                "type": "number"
+                                              },
+                                              "voice": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "type": "object"
+                                          },
+                                          "correspondents": {
+                                            "items": {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "role": {
+                                                  "type": "string"
+                                                },
+                                                "speed": {
+                                                  "type": "number"
+                                                },
+                                                "voice": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "type": "object"
+                                            },
+                                            "type": [
+                                              "array",
+                                              "null"
+                                            ]
+                                          },
+                                          "pronounce": {
+                                            "additionalProperties": {
+                                              "type": "string"
+                                            },
+                                            "type": "object"
+                                          },
+                                          "sign_off": {
+                                            "type": "string"
+                                          },
+                                          "speeds": {
+                                            "additionalProperties": {
+                                              "type": "number"
+                                            },
+                                            "type": "object"
+                                          },
+                                          "tone": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "anchor"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
                                     ]
                                   }
                                 },

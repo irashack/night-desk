@@ -398,6 +398,113 @@ order, not the random 128-bit hexadecimal IDs. Cursors are scoped to the key's
 paper; unknown or foreign cursors return an exact `after` validation error.
 Polling works even when the paper has no webhook configured.
 
+## Audio edition
+
+An opted-in paper also gets a short spoken news update in the style of public
+radio: an anchor reads the headlines, then talks a story or two through with
+correspondents. Readers play it from the edition page and in the native app. It
+is off unless the install names a speech service **and** the paper opts in:
+
+```yaml
+server:
+  audio:
+    provider: openai-compatible        # any POST {base_url}/audio/speech server
+    base_url: http://kokoro-tts:8880/v1
+    model: kokoro
+    # key_file: tts-key                # a bearer token, for providers that need one
+    # phonemes: true                   # keep [word](/phonemes/) marks (default: on for model kokoro)
+    # voices: {anchor: af_heart, correspondent: am_michael}  # used when a paper names none
+    # script_wait: 45m                 # how long to wait for the agent's script
+    # retention_days: 30
+papers:
+- id: daily
+  audio: true                          # the paper's opt-in (needs server.audio)
+  voice:                               # optional; the paper's agent may edit it
+    anchor: {name: Isabel, voice: af_heart, speed: 1.05}
+    correspondents:
+    - {role: security, name: Michael, voice: am_michael, speed: 1.05}
+    - {role: health, name: Bella, voice: af_bella, speed: 1.05}
+    tone: warm, direct, practical; plain claims; one dry joke at most
+    sign_off: Go make it a useful {weekday}.
+    pronounce: {Knuth: nˈuθ}          # Kokoro (misaki) phonemes, applied to every turn
+    speeds: {ceremony: 0.92}           # named speeds a script line may use
+```
+
+[Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) is the free choice: it
+runs on a CPU (a five-minute update renders in two to five minutes on a few
+cores) and its American voices `af_heart`, `af_bella` and `am_michael` make a
+good cast. Avoid `af_nicole`, a whispered voice. `base_url` is the operator's, so
+it may be a private address; the server sends it only the script's text. Kokoro
+picks each voice's accent from its prefix (`a` American, `b` British); do not
+blend an American and a British voice for one speaker.
+
+**Where the script comes from.** After the paper publishes, its agent may submit
+the update's script (`PUT /api/v1/editions/{date}/audio`, MCP `put_audio_script`,
+Hermes `nightdesk_audio_script`; a `publish` key, and only for the paper's newest edition). The server
+checks it against the published edition and answers 422 with each problem's path
+and rule, or 202. A script is JSON, one entry per spoken turn:
+
+```json
+{"lines": [
+  {"who": "anchor", "items": [], "text": "Good morning, it's Saturday, November twenty-eighth. I'm Isabel, and this is The Daily. The voices you'll hear are AI-generated."},
+  {"who": "anchor", "items": ["pcloud-attack"], "gap": 0.7, "text": "Michael's on the security desk. Michael, how bad is it?"},
+  {"who": "security", "items": ["pcloud-attack"], "text": "Honestly? We don't know yet. pCloud says it was contained quickly."}
+]}
+```
+
+- `who` is `anchor` or a correspondent's `role`; without a voice block the cast is
+  `anchor` and `correspondent`.
+- `items` are the edition item IDs the turn draws on (`[]` for the greeting,
+  transitions and sign-off).
+- Errors: an unknown speaker or item; a capitalised name or a number (digits or
+  words) that is not in the items the turn cites, the masthead, the place, a
+  section title, the cast's names or the date; a turn under four words (speech
+  engines garble a bare "Right."); a first turn that does not say the voices are
+  AI; the first turn citing an opinion item without framing it as opinion; fewer
+  than 3 or more than 120 turns, or a total outside 60 to 1,300 words.
+- Warnings (style): more than three sentences in a turn, digits, parentheses.
+- `gap` (0 to 2 seconds) is the silence before a turn; without it the renderer
+  leaves 0.2 s for a reply, 0.35 s for a handoff to another voice and 0.8 s
+  before a new story. `speed` (0.5 to 2, or a name from `speeds`) overrides the
+  speaker's.
+- Inline pronunciations such as `[Karen](/kˈɛɹən/)` reach a Kokoro provider and
+  are read as the plain word elsewhere.
+
+What reads well: turns of one to three sentences; the anchor asking the
+correspondent a real question; contractions and named handoffs ("Thanks,
+Bella"); reactions folded into full sentences ("Wait, four requests? That's
+it?"); numbers as words; no abbreviations or parentheses. About 750 words is five
+minutes. `GET /api/v1/editions/{date}/audio` reports the state (`off`, `waiting`,
+`ready` with chapters, or `failed`) and why a stored script was not used (for
+example, the edition was replaced and a cited item is gone).
+
+If no valid script has arrived `script_wait` after publication, the server reads
+the **headlines** instead: the anchor gives the date, the lead with its summary,
+up to ten headlines and the sign-off, built from the edition by code with no
+model. A script that arrives later replaces it.
+
+**Rendering.** The server speaks each turn with the speaker's voice, trims the
+speech engine's own edge silence, levels every voice to one loudness, joins the
+turns with the gaps above, normalises the whole to −16 LUFS with peaks limited to
+−1.5 dBFS, and writes FLAC (about 1.8 MB a minute; Safari on iOS 11 and later,
+Chrome and Firefox play it) with a chapter per story. A failed render is retried
+after 5, 10, 20 and 40 minutes, then left until the script, the edition or the
+voice block changes. Only each paper's newest edition is rendered, and a render that finishes after
+the edition, script or voice block changed is dropped for a fresh one. Files are
+kept `retention_days` under `data_dir/audio/`; a missing file (a restore that
+skipped that directory) is rendered again.
+
+**Playback and sign-in.** The edition page shows a player with chapters and
+lock-screen controls; the reader API's edition has an `audio` object. The audio
+file's URL carries a signature (`/audio/{paper}/{date}/{file}.flac?exp=…&sig=…`,
+valid for 12 hours) rather than requiring the session cookie, because iOS hands
+media to a player that does not send HttpOnly cookies, so a cookie-only check
+loops an iPhone back to sign-in. The page's player asks `/listen/{date}` (with the
+reader's session) for a fresh URL when its own has expired. The signing key is
+`data_dir/audio-url.key`, made on first start; deleting it invalidates every
+handed-out link. An authenticating proxy in front of Night Desk must let
+`/audio/` through without its own cookie check for iPhone playback to work.
+
 ## Editions
 
 Validate an edition offline with `go run ./cmd/nightdesk validate edition.json`.

@@ -379,6 +379,10 @@ type apiEdition struct {
 	Checked  string         `json:"checked,omitempty"`
 	Pending  bool           `json:"unreviewed"`
 	Previous *apiEditionAt  `json:"previous"`
+	// Audio is the edition's spoken update, when the paper has one and it
+	// is rendered. Its url is signed and plays without the bearer token
+	// until expires_at (AVPlayer sends no Authorization header).
+	Audio *audioView `json:"audio,omitempty"`
 }
 
 // apiEditionAt points at a neighbouring edition.
@@ -455,6 +459,7 @@ func (s *Server) apiEdition(w http.ResponseWriter, r *http.Request) {
 	p := current(r)
 	out := apiEdition{Paper: apiPaper{ID: v.Paper.ID, Masthead: v.Paper.Masthead, Default: p.scope.Default(), Timezone: v.Paper.Timezone}, Date: v.Date, Dateline: v.Dateline, Number: v.Number, Sections: []apiSection{}, Checked: v.Checked, Pending: v.Unreviewed}
 	out.Motto = v.Motto
+	out.Audio = v.Audio
 	if v.Lead != nil {
 		lead := toAPIItem(*v.Lead)
 		out.Lead = &lead

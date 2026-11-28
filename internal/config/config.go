@@ -43,6 +43,8 @@ type Server struct {
 	// token at sign-in grants a paper: a member removed from the group loses
 	// that paper by then, whatever the session lifetime.
 	GroupSessionLifetime string `json:"group_session_lifetime"`
+	// Audio, when set, renders opted-in papers' audio editions.
+	Audio *Audio `json:"audio,omitempty"`
 }
 type OIDC struct {
 	Issuer           string   `json:"issuer"`
@@ -58,8 +60,12 @@ type Paper struct {
 	DraftLead      string    `json:"draft_lead,omitempty"`
 	ID             string    `json:"id"`
 	PushHeadline   bool      `json:"push_headline,omitempty"`
-	Masthead       string    `json:"masthead"`
-	Place          string    `json:"place,omitempty"`
+	// Audio opts the paper in to the audio edition (needs server.audio).
+	Audio bool `json:"audio,omitempty"`
+	// Voice shapes the paper's audio edition; its agent may edit it.
+	Voice    *Voice `json:"voice,omitempty"`
+	Masthead string `json:"masthead"`
+	Place    string `json:"place,omitempty"`
 	// Units is imperial (the default: °F, mph) or metric (°C, km/h).
 	Units string `json:"units,omitempty"`
 	// Locale is a language and region, such as en-GB, for the paper's news
@@ -264,6 +270,9 @@ func Load(path string) (*Config, error) {
 	if c.Server.OIDC.ClientSecretFile != "" && !filepath.IsAbs(c.Server.OIDC.ClientSecretFile) {
 		c.Server.OIDC.ClientSecretFile = filepath.Join(base, c.Server.OIDC.ClientSecretFile)
 	}
+	if a := c.Server.Audio; a != nil && a.KeyFile != "" && !filepath.IsAbs(a.KeyFile) {
+		a.KeyFile = filepath.Join(base, a.KeyFile)
+	}
 	if c.Server.Operator.KeyHashFile != "" && !filepath.IsAbs(c.Server.Operator.KeyHashFile) {
 		c.Server.Operator.KeyHashFile = filepath.Join(base, c.Server.Operator.KeyHashFile)
 	}
@@ -419,6 +428,9 @@ func (c *Config) Validate() error {
 		add("papers", "must contain at least one paper")
 	}
 	c.Gather.check(add)
+	if c.Server.Audio != nil {
+		c.Server.Audio.check(add)
+	}
 	if c.Lean.RatingsFile != "" {
 		text("lean.ratings_file", c.Lean.RatingsFile)
 	}
@@ -455,6 +467,9 @@ func (c *Config) Validate() error {
 		}
 		checkWebhooks(add, b+"webhooks", p.Webhooks)
 		p.Editorial().check(add, b, true)
+		if p.Audio && c.Server.Audio == nil {
+			add(b+"audio", "needs server.audio, the speech service that renders it")
+		}
 		if p.Look != "broadsheet" {
 			add(b+"look", "must be broadsheet")
 		}

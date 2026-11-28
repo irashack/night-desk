@@ -189,5 +189,19 @@ may use it only after the item lookup returns status 404. Never
 label an unaccepted draft as published. If a private note write fails after
 publication, report publication as confirmed but local state as incomplete. Keep
 private notes and feedback out of the edition and out of public announcements.
+## Audio edition
+
+If nightdesk_paper shows audio: true, after confirmed publication write the
+spoken update with nightdesk_audio_script for the same date: about 750 words (five
+minutes) in the paper's voice block (anchor, correspondents' roles, tone,
+sign_off). The anchor greets with the date and says the voices are AI-generated,
+reads four to six headlines, then asks a correspondent real questions about one or
+two stories, frames any opinion item as opinion, and signs off. Write for the ear:
+turns of one to three sentences, contractions, numbers as words, no abbreviations
+or parentheses, at least four words per turn. Use only names and numbers from the
+items each line cites, and list those item ids in its items. On 422 fix each
+errors[].path and resend, at most twice; if it still fails, leave it: the paper
+reads its headlines instead. An audio failure never makes publication a failure.
+
 Finish with the published date, confirmation, any meaningful warnings, and any
 unresolved blockers; do not claim actions you could not verify.

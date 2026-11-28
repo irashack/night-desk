@@ -283,8 +283,17 @@ func applyPatch(ed config.Editorial, patch map[string]json.RawMessage) (config.E
 				}
 				*target = *v
 			}
+		case "voice":
+			ed.Voice = nil
+			if !isNull(raw) {
+				var v config.Voice
+				if strict(raw, &v) != nil {
+					bad(key, "must be an object with anchor, correspondents, tone, sign_off, pronounce and speeds, or null")
+				}
+				ed.Voice = &v
+			}
 		default:
-			bad(key, "is not an editable paper field (masthead, place, brief, deadline, motto, sections, boxes)")
+			bad(key, "is not an editable paper field (masthead, place, brief, deadline, motto, sections, boxes, voice)")
 		}
 	}
 	if len(problems) > 0 {
