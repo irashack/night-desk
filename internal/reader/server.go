@@ -1,6 +1,7 @@
 package reader
 
 import (
+	"errors"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -650,31 +651,39 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 var imageName = regexp.MustCompile(`^[a-f0-9]{64}\.jpg$`)
 
 func (s *Server) image(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("image")
-	if !imageName.MatchString(name) {
+	file, err := s.imageFile(r)
+	if errors.Is(err, errNotInPaper) {
 		http.NotFound(w, r)
 		return
 	}
+	if err != nil {
+		http.Error(w, "Reader unavailable", 500)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	http.ServeFile(w, r, file)
+}
+
+// imageFile finds the stored image the request names among the papers the
+// session reads: errNotInPaper when none of them has it.
+func (s *Server) imageFile(r *http.Request) (string, error) {
+	name := r.PathValue("image")
+	if !imageName.MatchString(name) {
+		return "", errNotInPaper
+	}
 	sha := strings.TrimSuffix(name, ".jpg")
 	// Image links carry no paper, so any paper the session reads may serve one.
-	var ok bool
 	for _, a := range current(r).scope.Papers() {
 		scope, _ := current(r).scope.For(a.Paper)
 		found, err := s.Store.HasImage(r.Context(), scope.PaperScope(), sha)
 		if err != nil {
-			http.Error(w, "Reader unavailable", 500)
-			return
+			return "", err
 		}
-		if ok = found; ok {
-			break
+		if found {
+			return filepath.Join(s.Config().Server.DataDir, "images", sha[:2], name), nil
 		}
 	}
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	http.ServeFile(w, r, filepath.Join(s.Config().Server.DataDir, "images", sha[:2], name))
+	return "", errNotInPaper
 }
 func (s *Server) manifest(w http.ResponseWriter, r *http.Request) {
 	b, _ := fs.ReadFile(web.Files, "manifest.webmanifest")

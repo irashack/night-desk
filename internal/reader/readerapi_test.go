@@ -414,3 +414,45 @@ func TestReaderAPIWithOIDC(t *testing.T) {
 	// Another reader's paper is not this token's.
 	api.json("GET", apiPrefix+"/papers/b/editions/latest", "", http.StatusNotFound, nil)
 }
+
+func TestBrowserSessionsAndAppTokensDoNotMix(t *testing.T) {
+	f := modeSetup(t, config.Auth{Mode: config.AuthLocal})
+	b := f.browser(t)
+	b.setup("ira", "correct horse battery")
+	p := newPKCE()
+	tok, _ := exchange(t, f.http.URL, nil, grantCode(t, b.do, p), p.verifier)
+	// The browser's cookie is no bearer token.
+	if r, _ := (apiClient{t: t, base: f.http.URL, token: cookie(t, b, "nd_session")}).do("GET", apiPrefix+"/me", ""); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("browser session as bearer: %d", r.StatusCode)
+	}
+	// The app's token is no cookie.
+	other := f.browser(t)
+	u, _ := url.Parse(f.http.URL)
+	other.client.Jar.SetCookies(u, []*http.Cookie{{Name: "nd_session", Value: tok.AccessToken, Path: "/"}})
+	if r, page := other.get("/"); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("app token as cookie: %d %s", r.StatusCode, page)
+	}
+}
+
+func TestAppSignInEndsWithItsBrowserSession(t *testing.T) {
+	f := modeSetup(t, config.Auth{Mode: config.AuthLocal})
+	b := f.browser(t)
+	b.setup("ira", "correct horse battery")
+	p := newPKCE()
+	code := grantCode(t, b.do, p)
+	// Signed out between the confirmation and the exchange: no token.
+	b.post("/logout", url.Values{"csrf": {csrfOf(t, b)}})
+	if _, r := exchange(t, f.http.URL, nil, code, p.verifier); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("exchange after sign-out: %d", r.StatusCode)
+	}
+}
+
+func TestConfirmationAllowsTheAppCallback(t *testing.T) {
+	f := modeSetup(t, config.Auth{Mode: config.AuthLocal})
+	b := f.browser(t)
+	b.setup("ira", "correct horse battery")
+	r, _ := b.get(newPKCE().path())
+	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self' nightdesk:") || !strings.Contains(csp, "frame-ancestors 'none'") {
+		t.Fatalf("confirmation CSP: %q", csp)
+	}
+}

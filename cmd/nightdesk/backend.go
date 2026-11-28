@@ -247,11 +247,14 @@ func serve(manager *config.Manager, db *store.Store, log *slog.Logger) int {
 	}
 	apiHandler := apiServer.Handler()
 	mux := http.NewServeMux()
+	readerHandler := readerServer.Handler()
 	mux.Handle("/api/", apiHandler)
 	mux.Handle("/api", apiHandler)
+	// The reader API (for native apps) is the reader's, not the agents'.
+	mux.Handle("/api/reader/", readerHandler)
 	mux.Handle("GET /healthz", apiHandler)
 	mux.Handle("/operator", operatorHandler)
-	mux.Handle("/", readerServer.Handler())
+	mux.Handle("/", readerHandler)
 	handler := reader.Headers(mux)
 	server := &http.Server{Addr: c.Server.Listen, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 75 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelError)}
 	done := make(chan error, 1)

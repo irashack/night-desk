@@ -2,6 +2,7 @@ package reader
 
 import (
 	"crypto/sha256"
+	"errors"
 	"encoding/base64"
 	"encoding/json"
 	"mime"
@@ -15,6 +16,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/irashack/night-desk/internal/auth"
+	"github.com/irashack/night-desk/internal/config"
+	"github.com/irashack/night-desk/internal/store"
 )
 
 // A native app signs in through the reader's own sign-in, whatever the mode:
@@ -98,6 +101,9 @@ func (s *Server) appAuthorize(w http.ResponseWriter, r *http.Request) {
 	if masthead == "" {
 		masthead = "Night Desk"
 	}
+	// The confirmation form's answer redirects to the app's scheme, and
+	// browsers check form-action across a form's redirects.
+	w.Header().Set("Content-Security-Policy", strings.Replace(CSP, "form-action 'self'", "form-action 'self' nightdesk:", 1))
 	s.renderAuth(w, http.StatusOK, authView{Page: "authorize", Title: "Sign in the app", CSRF: p.scope.Session().CSRF, Username: a.Client, Action: masthead})
 }
 
@@ -180,17 +186,22 @@ func (s *Server) appToken(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "unsupported_grant_type", "grant_type must be authorization_code.")
 		return
 	}
-	if in.Code == "" || !pkceVerifier.MatchString(in.CodeVerifier) {
+	cfg := s.Config()
+	if cfg.AuthMode() == config.AuthNone && !cfg.Server.Auth.None.AcknowledgePublicAccess && !privateClient(r) {
+		apiError(w, http.StatusForbidden, "private_only", "This Night Desk has no sign-in and serves only private networks.")
+		return
+	}
+	if in.Code == "" {
 		apiError(w, http.StatusBadRequest, "invalid_request", "code and a PKCE code_verifier are required.")
 		return
 	}
 	key := sha256.Sum256([]byte(in.Code))
 	s.mu.Lock()
 	g, ok := s.grants[key]
-	// One attempt per code, right or wrong.
+	// One attempt per code, right or wrong, whatever the verifier looks like.
 	delete(s.grants, key)
 	s.mu.Unlock()
-	if !ok || !g.expires.After(s.now()) || g.redirect != in.RedirectURI || sha256.Sum256([]byte(in.CodeVerifier)) != g.verifier {
+	if !ok || !g.expires.After(s.now()) || g.redirect != in.RedirectURI || !pkceVerifier.MatchString(in.CodeVerifier) || sha256.Sum256([]byte(in.CodeVerifier)) != g.verifier {
 		apiError(w, http.StatusBadRequest, "invalid_grant", "The code is unknown, used, expired or not this app's.")
 		return
 	}
@@ -199,7 +210,13 @@ func (s *Server) appToken(w http.ResponseWriter, r *http.Request) {
 	// Group membership keeps the browser sign-in's age: an app token never
 	// extends how long a groups claim counts (see auth.AuthenticateReader).
 	session := auth.Session{Hash: sha256.Sum256([]byte(token)), Issuer: g.session.Issuer, Subject: g.session.Subject, CSRF: random(), Created: g.session.Created, LastSeen: now, Expires: now.Add(s.lifetime()), Groups: g.session.Groups, GroupsChecked: g.session.GroupsChecked, Client: g.client}
-	if err := s.Store.InsertSession(r.Context(), session); err != nil {
+	err := s.Store.InsertAppSession(r.Context(), session, g.session.Hash, now)
+	if errors.Is(err, store.ErrSessionEnded) {
+		// Signed out, reset or revoked between the confirmation and now.
+		apiError(w, http.StatusBadRequest, "invalid_grant", "The sign-in that allowed this app has ended. Sign in again.")
+		return
+	}
+	if err != nil {
 		apiError(w, http.StatusInternalServerError, "unavailable", "Night Desk could not save the sign-in.")
 		return
 	}

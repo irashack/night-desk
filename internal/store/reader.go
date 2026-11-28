@@ -315,3 +315,37 @@ func (s *Store) PreviousDate(ctx context.Context, scope auth.PaperScope, date st
 	}
 	return previous, err
 }
+
+// ErrSessionEnded: the browser session an app sign-in came from is gone.
+var ErrSessionEnded = errors.New("session ended")
+
+// InsertAppSession stores an app's token session, only while the browser
+// session that confirmed it (source) is still live, in one transaction. Unlike
+// a sign-in it leaves the push subscriptions' groups alone: it observes no new
+// membership, only the source session's.
+func (s *Store) InsertAppSession(ctx context.Context, v auth.Session, source [32]byte, now time.Time) error {
+	groups, err := encodeGroups(v.Groups)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var expires string
+	err = tx.QueryRowContext(ctx, `SELECT expires_at FROM sessions WHERE id_hash=?`, source[:]).Scan(&expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrSessionEnded
+	}
+	if err != nil {
+		return err
+	}
+	if at, err := time.Parse(time.RFC3339Nano, expires); err != nil || !at.After(now) {
+		return ErrSessionEnded
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO sessions(id_hash,issuer,subject,created_at,expires_at,last_seen_at,csrf,groups,groups_checked,client) VALUES (?,?,?,?,?,?,?,?,?,?)`, v.Hash[:], v.Issuer, v.Subject, v.Created.UTC().Format(time.RFC3339Nano), v.Expires.UTC().Format(time.RFC3339Nano), v.LastSeen.UTC().Format(time.RFC3339Nano), v.CSRF, groups, v.GroupsChecked, nullable(v.Client)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

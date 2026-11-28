@@ -72,7 +72,12 @@ needs no CSRF token.
 that granted it, for as long as that sign-in's membership counts
 (`server.group_session_lifetime`, default 24 hours, as for the browser). After that `/me` lists the
 paper under `sign_in_again`, and reading it answers `403 sign_in_again`. Running
-the sign-in again restores it if the reader is still a member.
+the sign-in again restores it if the reader is still a member. A reader who reads
+only group papers has nothing left to read by then, so their token answers `401`
+like an ended one, and the app signs in again.
+
+Browser sessions and app tokens don't mix: the API refuses a browser's session as a
+bearer token, and the pages refuse an app's token as a cookie.
 
 **Proxy mode.** The app has no proxy cookie, so the proxy must let
 `/api/reader/` through without its own sign-in. The bearer token is what

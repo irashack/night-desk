@@ -182,7 +182,20 @@ subjects:
 	return out
 }
 
+// AuthenticateReader authenticates a browser's session cookie. An app token
+// (a session with a Client) is refused: it is only a bearer token for the
+// reader API, see AuthenticateApp.
 func AuthenticateReader(ctx context.Context, lookup SessionLookup, cfg *config.Config, token string, now time.Time, lifetime time.Duration) (ReaderScope, error) {
+	return authenticate(ctx, lookup, cfg, token, now, lifetime, false)
+}
+
+// AuthenticateApp authenticates a reader API bearer token: only a session an
+// app sign-in created, never a browser's cookie.
+func AuthenticateApp(ctx context.Context, lookup SessionLookup, cfg *config.Config, token string, now time.Time, lifetime time.Duration) (ReaderScope, error) {
+	return authenticate(ctx, lookup, cfg, token, now, lifetime, true)
+}
+
+func authenticate(ctx context.Context, lookup SessionLookup, cfg *config.Config, token string, now time.Time, lifetime time.Duration, app bool) (ReaderScope, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil || len(raw) != 32 || base64.RawURLEncoding.EncodeToString(raw) != token {
 		return ReaderScope{}, ErrUnauthorized
@@ -193,7 +206,7 @@ func AuthenticateReader(ctx context.Context, lookup SessionLookup, cfg *config.C
 		// keeps the reader's cookie.
 		return ReaderScope{}, err
 	}
-	if err != nil || !session.Expires.After(now) {
+	if err != nil || !session.Expires.After(now) || (session.Client != "") != app {
 		return ReaderScope{}, ErrUnauthorized
 	}
 	if !cfg.AcceptsIssuer(session.Issuer) {

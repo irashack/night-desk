@@ -96,7 +96,7 @@ func (s *Server) protectAPI(next http.Handler, unmappedOK bool) http.Handler {
 			apiError(w, http.StatusForbidden, "private_only", "This Night Desk has no sign-in and serves only private networks.")
 			return
 		}
-		scope, err := auth.AuthenticateReader(r.Context(), s.Store, cfg, token, s.now(), s.lifetime())
+		scope, err := auth.AuthenticateApp(r.Context(), s.Store, cfg, token, s.now(), s.lifetime())
 		if err == auth.ErrUnauthorized {
 			apiError(w, http.StatusUnauthorized, "unauthorized", "This sign-in has ended. Sign in again from the app.")
 			return
@@ -132,7 +132,7 @@ func (s *Server) apiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+apiPrefix+"/token", s.appToken)
 	mux.Handle("POST "+apiPrefix+"/signout", s.protectAPI(http.HandlerFunc(s.apiSignOut), true))
 	mux.Handle("GET "+apiPrefix+"/me", s.protectAPI(http.HandlerFunc(s.apiMe), true))
-	mux.Handle("GET "+apiPrefix+"/images/{image}", s.protectAPI(http.HandlerFunc(s.image), false))
+	mux.Handle("GET "+apiPrefix+"/images/{image}", s.protectAPI(http.HandlerFunc(s.apiImage), false))
 	paper := apiPrefix + "/papers/{paper}"
 	mux.Handle("GET "+paper+"/editions", s.protectAPI(http.HandlerFunc(s.apiEditions), false))
 	mux.Handle("GET "+paper+"/editions/latest", s.protectAPI(http.HandlerFunc(s.apiEdition), false))
@@ -200,7 +200,7 @@ type apiPaper struct {
 type apiMe struct {
 	// Name is who the server knows the reader as: a local username or proxy
 	// user; empty for OIDC subjects (opaque) and in none mode.
-	Name   string     `json:"name,omitempty"`
+	Name   string     `json:"name"`
 	Client string     `json:"client,omitempty"`
 	Papers []apiPaper `json:"papers"`
 	// SignInAgain lists papers this reader read through a group until the
@@ -344,7 +344,7 @@ type apiSection struct {
 	Key     string           `json:"key"`
 	Title   string           `json:"title"`
 	Items   []apiItem        `json:"items"`
-	Markets *edition.Markets `json:"markets,omitempty"`
+	Markets *edition.Markets `json:"markets"`
 }
 
 type apiWeather struct {
@@ -514,6 +514,15 @@ func (s *Server) apiStory(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if found == nil {
+		// An opinion column shown beside its story is not a row of its own;
+		// search still finds it, so it is read from the stored edition.
+		found, err = s.attachedItem(r, v.Date, r.PathValue("item"))
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, "unavailable", "Reader unavailable.")
+			return
+		}
+	}
+	if found == nil {
 		apiError(w, http.StatusNotFound, "not_found", "This story is not in the paper.")
 		return
 	}
@@ -600,4 +609,57 @@ func (s *Server) apiFeedback(w http.ResponseWriter, r *http.Request) {
 	default:
 		apiError(w, http.StatusInternalServerError, "unavailable", "Feedback unavailable.")
 	}
+}
+
+// apiImage serves an item image with JSON errors. Images are named by their
+// content hash, so the name is also the ETag and they never change.
+func (s *Server) apiImage(w http.ResponseWriter, r *http.Request) {
+	file, err := s.imageFile(r)
+	if errors.Is(err, errNotInPaper) {
+		apiError(w, http.StatusNotFound, "not_found", "No such image in this reader's papers.")
+		return
+	}
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, "unavailable", "Reader unavailable.")
+		return
+	}
+	w.Header().Set("ETag", `"`+strings.TrimSuffix(r.PathValue("image"), ".jpg")+`"`)
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	http.ServeFile(w, r, file)
+}
+
+// attachedItem builds the item view of an edition item the section rows do not
+// carry (an opinion column attached to its story), or nil when there is none.
+func (s *Server) attachedItem(r *http.Request, date, id string) (*itemView, error) {
+	p := current(r)
+	scope := p.scope.PaperScope()
+	ed, err := s.Store.Edition(r.Context(), scope, date)
+	if err != nil {
+		return nil, err
+	}
+	for _, sec := range ed.Sections {
+		for _, it := range sec.Items {
+			if it.ID != id {
+				continue
+			}
+			feedback, err := s.Store.ReaderFeedback(r.Context(), p.scope, date)
+			if err != nil {
+				return nil, err
+			}
+			images, err := s.Store.EditionImages(r.Context(), scope, date)
+			if err != nil {
+				return nil, err
+			}
+			readable, err := s.Store.ReadableLinks(r.Context(), scope, []string{it.URL})
+			if err != nil {
+				return nil, err
+			}
+			iv := itemView{Item: it, Image: images[it.ID], Date: date, Up: feedback[it.ID].Vote == "up", Down: feedback[it.ID].Vote == "down", Saved: feedback[it.ID].Saved}
+			if readable[it.URL] {
+				iv.Read = "/read/" + date + "/" + it.ID
+			}
+			return &iv, nil
+		}
+	}
+	return nil, nil
 }
