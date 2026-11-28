@@ -2,9 +2,9 @@ package reader
 
 import (
 	"crypto/sha256"
-	"errors"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"mime"
 	"net/http"
 	"net/url"
