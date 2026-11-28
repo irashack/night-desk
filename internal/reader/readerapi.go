@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -623,6 +624,11 @@ func (s *Server) apiImage(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusInternalServerError, "unavailable", "Reader unavailable.")
 		return
 	}
+	if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() {
+		// Recorded but missing on disk (a partial restore): still JSON.
+		apiError(w, http.StatusNotFound, "not_found", "No such image in this reader's papers.")
+		return
+	}
 	w.Header().Set("ETag", `"`+strings.TrimSuffix(r.PathValue("image"), ".jpg")+`"`)
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	http.ServeFile(w, r, file)
@@ -658,6 +664,11 @@ func (s *Server) attachedItem(r *http.Request, date, id string) (*itemView, erro
 			if readable[it.URL] {
 				iv.Read = "/read/" + date + "/" + it.ID
 			}
+			checks, err := s.provenance(r.Context(), scope, date, ed, paperZone(p.paper.Timezone), p.paper.RetentionDays)
+			if err != nil {
+				return nil, err
+			}
+			iv.Provenance = checks[it.ID]
 			return &iv, nil
 		}
 	}
