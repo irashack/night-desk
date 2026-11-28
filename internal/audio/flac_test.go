@@ -65,7 +65,7 @@ func TestLoudnessAndNormalize(t *testing.T) {
 		t.Errorf("loudness %.2f LUFS, want -16", l)
 	}
 	for _, x := range a {
-		if math.Abs(x) > math.Pow(10, -1.5/20)+1e-9 {
+		if math.Abs(float64(x)) > math.Pow(10, -1.5/20)+1e-6 {
 			t.Fatalf("peak %.3f over the ceiling", x)
 		}
 	}

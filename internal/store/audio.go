@@ -52,7 +52,8 @@ func scanAudio(row interface{ Scan(...any) error }) (Audio, error) {
 }
 
 // PutAudioScript records the agent's script for a published date, replacing
-// an earlier one; the render loop picks it up.
+// an earlier one; the render loop picks it up. Resending the same script
+// keeps its failure count, so a retry loop cannot defeat the render backoff.
 func (s *Store) PutAudioScript(ctx context.Context, scope auth.PaperScope, date string, script []byte) error {
 	paper, err := scopeID(scope)
 	if err != nil {
@@ -62,7 +63,12 @@ func (s *Store) PutAudioScript(ctx context.Context, scope auth.PaperScope, date 
 		return err
 	}
 	_, err = s.db.ExecContext(ctx, `INSERT INTO edition_audio(paper_id,date,script,script_at) VALUES(?,?,?,?)
-		ON CONFLICT(paper_id,date) DO UPDATE SET script=excluded.script, script_at=excluded.script_at, attempts=0, failed_source=NULL, error=NULL, retry_at=NULL`,
+		ON CONFLICT(paper_id,date) DO UPDATE SET script_at=excluded.script_at,
+		attempts=CASE WHEN script IS excluded.script THEN attempts ELSE 0 END,
+		failed_source=CASE WHEN script IS excluded.script THEN failed_source END,
+		error=CASE WHEN script IS excluded.script THEN error END,
+		retry_at=CASE WHEN script IS excluded.script THEN retry_at END,
+		script=excluded.script`,
 		paper, date, string(script), now())
 	return err
 }
@@ -123,9 +129,9 @@ func (s *Store) AudioFailed(ctx context.Context, paper, date, source, message st
 	return err
 }
 
-// ExpiredAudio lists rendered files of dates before cutoff (YYYY-MM-DD).
+// ExpiredAudio lists the audio rows of dates before cutoff (YYYY-MM-DD).
 func (s *Store) ExpiredAudio(ctx context.Context, cutoff string) ([]Audio, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+audioColumns+` FROM edition_audio WHERE date<? AND file IS NOT NULL`, cutoff)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+audioColumns+` FROM edition_audio WHERE date<?`, cutoff)
 	if err != nil {
 		return nil, err
 	}

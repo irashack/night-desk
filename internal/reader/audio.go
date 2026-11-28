@@ -35,7 +35,10 @@ func (s *Server) audioFor(r *http.Request, date string) *audioView {
 	if err != nil || !ok || row.File == "" || !audio.ValidFile(row.File) {
 		return nil
 	}
-	exp := s.now().Add(audio.URLLifetime)
+	if _, err := os.Stat(audio.Path(s.AudioDir, p.paper.ID, date, row.File)); err != nil {
+		return nil // gone (a restore without data_dir/audio); the loop renders it again
+	}
+	exp := audio.Expiry(s.now())
 	v := &audioView{URL: s.Audio.URL(p.paper.ID, date, row.File, exp), Expires: exp.UTC().Truncate(time.Second), Seconds: int(row.Duration.Seconds()), Kind: row.Kind, Chapters: []audio.Chapter{}}
 	_ = json.Unmarshal(row.Chapters, &v.Chapters)
 	v.Refresh = p.base + "/listen/" + date

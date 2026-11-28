@@ -25,7 +25,15 @@
     player.pause();
     refresh().then(() => player.play()).catch(() => {});
   });
-  player.addEventListener('error', () => { if (!refreshing) refresh().then(() => player.play()).catch(() => {}); });
+  // One fresh URL per failure: a file that still fails after it is broken,
+  // not expired, and asking again would loop.
+  let retried = false;
+  player.addEventListener('playing', () => { retried = false; });
+  player.addEventListener('error', () => {
+    if (retried || refreshing) { box.classList.add('listen-failed'); return; }
+    retried = true;
+    refresh().then(() => player.play()).catch(() => box.classList.add('listen-failed'));
+  });
   const seek = (t) => { player.currentTime = Math.max(0, t); if (player.paused) player.play().catch(() => {}); };
   for (const b of chapters) b.addEventListener('click', () => seek(Number(b.dataset.at)));
   const starts = chapters.map((b) => Number(b.dataset.at));

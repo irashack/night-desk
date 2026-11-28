@@ -138,6 +138,8 @@ func TestPronounce(t *testing.T) {
 
 // fakeTTS answers /v1/audio/speech with a tone as long as the text, padded
 // with silence on both sides as Kokoro pads its clips.
+var duringRender func()
+
 func fakeTTS(t *testing.T, calls *atomic.Int32, bodies chan<- map[string]any) *Speech {
 	network := testhttp.New()
 	srv := network.Server(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -148,6 +150,10 @@ func fakeTTS(t *testing.T, calls *atomic.Int32, bodies chan<- map[string]any) *S
 		var req map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		calls.Add(1)
+		if f := duringRender; f != nil {
+			duringRender = nil
+			f()
+		}
 		if bodies != nil {
 			select {
 			case bodies <- req:
@@ -241,6 +247,27 @@ func TestLoop(t *testing.T) {
 	if calls.Load() != n {
 		t.Fatal("rendered the same source twice")
 	}
+	// A restore without data_dir/audio: the missing file is rendered again.
+	os.Remove(first)
+	l.Pass(ctx)
+	if calls.Load() == n {
+		t.Fatal("missing file not rendered again")
+	}
+	if _, err := os.Stat(first); err != nil {
+		t.Fatal(err)
+	}
+	// A script that arrives while the headlines render: that render is
+	// dropped, and the next pass renders the script.
+	cfg.Papers[0].Voice.Anchor.Speed = 1.1 // a new source: the headlines render again
+	duringRender = func() {
+		if err := db.PutAudioScript(ctx, scope, "2026-11-28", goodScript().Encode()); err != nil {
+			t.Error(err)
+		}
+	}
+	l.Pass(ctx)
+	if row, _, _ := db.AudioFor(ctx, "daily", "2026-11-28"); row.Kind != KindHeadlines || row.File != filepathBase(first) {
+		t.Fatalf("superseded render committed: %+v", row)
+	}
 
 	if err := db.PutAudioScript(ctx, scope, "2026-11-28", goodScript().Encode()); err != nil {
 		t.Fatal(err)
@@ -305,4 +332,9 @@ func TestLoop(t *testing.T) {
 	if _, ok, _ := db.AudioFor(ctx, "daily", "2026-11-28"); ok {
 		t.Fatal("expired audio kept")
 	}
+}
+
+func filepathBase(p string) string {
+	b := strings.TrimSuffix(p, ".flac")
+	return b[len(b)-16:]
 }

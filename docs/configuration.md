@@ -440,7 +440,7 @@ blend an American and a British voice for one speaker.
 
 **Where the script comes from.** After the paper publishes, its agent may submit
 the update's script (`PUT /api/v1/editions/{date}/audio`, MCP `put_audio_script`,
-Hermes `nightdesk_audio_script`; a `publish` or worker `draft` key). The server
+Hermes `nightdesk_audio_script`; a `publish` key, and only for the paper's newest edition). The server
 checks it against the published edition and answers 422 with each problem's path
 and rule, or 202. A script is JSON, one entry per spoken turn:
 
@@ -489,8 +489,10 @@ turns with the gaps above, normalises the whole to −16 LUFS with peaks limited
 −1.5 dBFS, and writes FLAC (about 1.8 MB a minute; Safari on iOS 11 and later,
 Chrome and Firefox play it) with a chapter per story. A failed render is retried
 after 5, 10, 20 and 40 minutes, then left until the script, the edition or the
-voice block changes. Only each paper's newest edition is rendered; files are kept
-`retention_days` under `data_dir/audio/`.
+voice block changes. Only each paper's newest edition is rendered, and a render that finishes after
+the edition, script or voice block changed is dropped for a fresh one. Files are
+kept `retention_days` under `data_dir/audio/`; a missing file (a restore that
+skipped that directory) is rendered again.
 
 **Playback and sign-in.** The edition page shows a player with chapters and
 lock-screen controls; the reader API's edition has an `audio` object. The audio

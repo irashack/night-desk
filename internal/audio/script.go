@@ -266,10 +266,16 @@ func Validate(s *Script, ed *edition.Edition, p config.Paper, cast Cast, date st
 		}
 		if len(l.Items) > 8 {
 			bad(path+".items", "must cite at most 8 items")
+			continue
 		}
 		local := corpus{}
 		known := true
+		cited := map[string]bool{}
 		for j, id := range l.Items {
+			if cited[id] {
+				continue
+			}
+			cited[id] = true
 			it, ok := items[id]
 			if !ok {
 				bad(fmt.Sprintf("%s.items[%d]", path, j), "must be an item ID in this edition")

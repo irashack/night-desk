@@ -164,8 +164,15 @@ func (l *Loop) paper(ctx context.Context, a *config.Audio, p config.Paper) error
 	}
 	now := l.now()
 	plan := PlanFor(a, p, ed, date, row, publishedAt, now)
-	if plan == nil || (row.Source == plan.Source && row.File != "") {
+	if plan == nil {
 		return nil
+	}
+	if row.Source == plan.Source && row.File != "" {
+		// Rendered, unless the file went missing (a restore that skipped
+		// data_dir/audio): then render it again.
+		if _, err := os.Stat(Path(l.Dir, p.ID, date, row.File)); err == nil || !os.IsNotExist(err) {
+			return nil
+		}
 	}
 	if row.FailedSource == plan.Source {
 		if row.Attempts >= MaxAttempts {
@@ -193,8 +200,7 @@ func (l *Loop) paper(ctx context.Context, a *config.Audio, p config.Paper) error
 	started := time.Now()
 	rctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
-	res, err := Render(rctx, sp, plan.Script, ed, CastFor(a, p))
-	if err != nil {
+	failed := func(err error) error {
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -202,22 +208,34 @@ func (l *Loop) paper(ctx context.Context, a *config.Audio, p config.Paper) error
 		if row.FailedSource != plan.Source {
 			backoff = 5 * time.Minute
 		}
-		if e := l.Store.AudioFailed(ctx, p.ID, date, plan.Source, err.Error(), now.Add(backoff)); e != nil {
+		// The backoff runs from the failure, not from the start of a long render.
+		if e := l.Store.AudioFailed(ctx, p.ID, date, plan.Source, err.Error(), l.now().Add(backoff)); e != nil {
 			return e
 		}
 		return err
 	}
+	res, err := Render(rctx, sp, plan.Script, ed, CastFor(a, p))
+	if err != nil {
+		return failed(err)
+	}
+	// A render takes minutes: if the edition, the script or the voice changed
+	// meanwhile, or a newer edition came out, drop this one; the next pass
+	// renders what is current.
+	if cur, ok := l.current(ctx, a, p, date, publishedAt); !ok || cur != plan.Source {
+		return nil
+	}
 	path := Path(l.Dir, p.ID, date, plan.Source)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+		return failed(err)
 	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, res.FLAC, 0o600); err != nil {
-		return err
+		os.Remove(tmp)
+		return failed(err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
-		return err
+		return failed(err)
 	}
 	chapters, _ := json.Marshal(res.Chapters)
 	old, err := l.Store.AudioRendered(ctx, store.Audio{Paper: p.ID, Date: date, Kind: plan.Kind, Source: plan.Source, File: plan.Source,
@@ -234,6 +252,37 @@ func (l *Loop) paper(ctx context.Context, a *config.Audio, p config.Paper) error
 			"bytes", len(res.FLAC), "render_seconds", int(time.Since(started).Seconds()))
 	}
 	return nil
+}
+
+// current recomputes what date's audio should be rendered from now; ok is
+// false when date is no longer the paper's newest.
+func (l *Loop) current(ctx context.Context, a *config.Audio, p config.Paper, date string, publishedAt time.Time) (string, bool) {
+	newest, _, ok, err := l.Store.NewestDate(ctx, p.ID)
+	if err != nil || !ok || newest != date {
+		return "", false
+	}
+	row, _, err := l.Store.AudioFor(ctx, p.ID, date)
+	if err != nil {
+		return "", false
+	}
+	ed, err := l.Store.PaperEdition(ctx, p.ID, date)
+	if err != nil {
+		return "", false
+	}
+	cfg := l.Config()
+	if cfg.Server.Audio == nil {
+		return "", false
+	}
+	for _, q := range cfg.Papers {
+		if q.ID == p.ID {
+			plan := PlanFor(cfg.Server.Audio, q, ed, date, row, publishedAt, l.now())
+			if plan == nil {
+				return "", false
+			}
+			return plan.Source, true
+		}
+	}
+	return "", false
 }
 
 // Prune deletes files older than server.audio.retention_days.
@@ -258,4 +307,29 @@ func (l *Loop) Prune(ctx context.Context) {
 		}
 		_ = l.Store.DeleteAudio(ctx, e.Paper, e.Date)
 	}
+	// Files no row names (an interrupted render or replacement) go too,
+	// once their date is past retention, as do leftover partial files.
+	cutoff := l.now().Add(-retention).Format("2006-01-02")
+	papers, _ := os.ReadDir(l.Dir)
+	for _, paper := range papers {
+		if !paper.IsDir() {
+			continue
+		}
+		files, _ := os.ReadDir(filepath.Join(l.Dir, paper.Name()))
+		for _, f := range files {
+			name := f.Name()
+			if len(name) < 10 || !(strings.HasSuffix(name, ".flac") || strings.HasSuffix(name, ".tmp")) {
+				continue
+			}
+			if name[:10] < cutoff || (strings.HasSuffix(name, ".tmp") && l.stale(f)) {
+				os.Remove(filepath.Join(l.Dir, paper.Name(), name))
+			}
+		}
+	}
+}
+
+// stale reports a partial file older than any render could take.
+func (l *Loop) stale(f os.DirEntry) bool {
+	info, err := f.Info()
+	return err == nil && l.now().Sub(info.ModTime()) > time.Hour
 }

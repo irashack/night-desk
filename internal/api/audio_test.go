@@ -61,9 +61,17 @@ func TestAudioScript(t *testing.T) {
 	if w := a.request("PUT", "/api/v1/editions/2026-10-27/audio", good, readKey); w.Code != 403 {
 		t.Fatal("read key submitted:", w.Code)
 	}
+	// A worker's draft key cannot put words in readers' ears past review.
 	_, workerKey, _ := keys.Issue(t.Context(), a.db, "daily", "worker", auth.Read, auth.Gather, auth.Draft)
-	if w := a.request("PUT", "/api/v1/editions/2026-10-27/audio", good, workerKey); w.Code != 202 {
-		t.Fatal("worker key refused:", w.Code, w.Body.String())
+	if w := a.request("PUT", "/api/v1/editions/2026-10-27/audio", good, workerKey); w.Code != 403 {
+		t.Fatal("worker key submitted:", w.Code, w.Body.String())
+	}
+	// Only the newest edition is rendered.
+	if w := a.request("PUT", "/api/v1/editions/2026-10-28", fixture(t), a.key); w.Code != 200 && w.Code != 201 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := a.request("PUT", "/api/v1/editions/2026-10-27/audio", good, a.key); w.Code != 409 {
+		t.Fatal("older edition:", w.Code, w.Body.String())
 	}
 }
 

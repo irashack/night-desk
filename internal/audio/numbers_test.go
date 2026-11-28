@@ -1,8 +1,10 @@
 package audio
 
 import (
+	"net/url"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestNumbers(t *testing.T) {
@@ -25,5 +27,29 @@ func TestNumbers(t *testing.T) {
 		if got := Numbers(tt.in); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("Numbers(%q) = %q, want %q", tt.in, got, tt.want)
 		}
+	}
+}
+
+func TestSignedURL(t *testing.T) {
+	s := NewSigner(make([]byte, 32))
+	now := time.Date(2026, 11, 28, 6, 10, 0, 0, time.UTC)
+	exp := Expiry(now)
+	if exp != Expiry(now.Add(40*time.Minute)) || exp.Sub(now) < URLLifetime || exp.Sub(now) > URLLifetime+time.Hour {
+		t.Fatal("expiry not stable within the hour", exp)
+	}
+	u, _ := url.Parse(s.URL("daily", "2026-11-28", "0123456789abcdef", exp))
+	q := u.Query()
+	if !s.Check("daily", "2026-11-28", "0123456789abcdef", q.Get("exp"), q.Get("sig"), now) {
+		t.Fatal("valid URL refused")
+	}
+	if s.Check("daily", "2026-11-28", "0123456789abcdef", q.Get("exp"), q.Get("sig"), exp.Add(time.Second)) ||
+		s.Check("other", "2026-11-28", "0123456789abcdef", q.Get("exp"), q.Get("sig"), now) ||
+		s.Check("daily", "2026-11-27", "0123456789abcdef", q.Get("exp"), q.Get("sig"), now) {
+		t.Fatal("URL accepted where it must not be")
+	}
+	far := now.Add(48 * time.Hour)
+	fu, _ := url.Parse(s.URL("daily", "2026-11-28", "0123456789abcdef", far))
+	if s.Check("daily", "2026-11-28", "0123456789abcdef", fu.Query().Get("exp"), fu.Query().Get("sig"), now) {
+		t.Fatal("URL beyond the lifetime accepted")
 	}
 }

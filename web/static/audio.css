@@ -10,3 +10,4 @@
 .listen li button{border:0;background:none;padding:2px 0;text-align:left;color:var(--p-ink);text-decoration:underline;text-decoration-color:var(--p-rule);text-underline-offset:3px}
 .listen li[aria-current] button{color:var(--p-accent);font-weight:700}
 .listen-note{font-size:.72rem;color:var(--p-muted);margin-top:4px}
+.listen-failed .listen-note::before{content:"This recording can't be played right now. ";color:var(--p-accent)}

@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/irashack/night-desk/internal/audio"
 	"github.com/irashack/night-desk/internal/edition"
@@ -58,8 +57,11 @@ func (s *Server) statusFor(r *http.Request, date string, ed *edition.Edition, wa
 	}
 	st.Script = row.Script != nil
 	if row.Script != nil {
-		if plan := audio.PlanFor(cfg.Server.Audio, p.paper, ed, date, row, time.Time{}, time.Time{}); plan != nil {
-			st.Problems = plan.Problems
+		// Checked again: the edition may have been replaced since.
+		if s, err := audio.Decode(bytes.NewReader(row.Script)); err != nil {
+			st.Problems = []audio.Problem{{Path: "", Rule: err.Error()}}
+		} else {
+			st.Problems, _ = audio.Validate(s, ed, p.paper, audio.CastFor(cfg.Server.Audio, p.paper), date)
 		}
 	}
 	if row.File != "" {
@@ -87,6 +89,14 @@ func (s *Server) putAudioScript(w http.ResponseWriter, r *http.Request) {
 	cfg := s.Config()
 	if !cfg.AudioOn(p.paper) {
 		fail(w, 409, "this paper has no audio edition (the operator turns it on with papers[].audio)")
+		return
+	}
+	// Only the newest edition is rendered: a script for an older one would wait forever.
+	if newest, _, ok, err := s.Store.NewestDate(r.Context(), p.paper.ID); err != nil {
+		s.storageFailed(w)
+		return
+	} else if !ok || newest != date {
+		fail(w, 409, "only the newest edition gets an audio edition")
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, audio.MaxScriptSize))

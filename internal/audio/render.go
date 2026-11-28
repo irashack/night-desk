@@ -21,7 +21,7 @@ const (
 	TargetLUFS  = -16.0
 	CeilingDBFS = -1.5
 	// MaxAudio bounds a rendered edition.
-	MaxAudio = 15 * time.Minute
+	MaxAudio = 12 * time.Minute
 )
 
 // Default gaps between turns: a reply, a handoff to another voice and a new story.
@@ -30,6 +30,9 @@ const (
 	GapHandoff = 0.35
 	GapStory   = 0.8
 )
+
+// maxClip bounds one turn's WAV: about five minutes at 48 kHz.
+const maxClip = 32 << 20
 
 // Chapter marks where a story starts in the audio.
 type Chapter struct {
@@ -83,11 +86,14 @@ func (s *Speech) Say(ctx context.Context, voice, text string, speed float64) ([]
 			last = err
 			continue
 		}
-		data, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
+		data, err := io.ReadAll(io.LimitReader(res.Body, maxClip+1))
 		res.Body.Close()
 		if err != nil {
 			last = err
 			continue
+		}
+		if len(data) > maxClip {
+			return nil, 0, errors.New("speech service sent more than 32 MB for one turn")
 		}
 		if res.StatusCode != http.StatusOK {
 			last = fmt.Errorf("speech service answered %d", res.StatusCode)
@@ -112,7 +118,7 @@ func Render(ctx context.Context, sp *Speech, s *Script, ed *edition.Edition, cas
 			titles[it.ID] = it.Title
 		}
 	}
-	var pcm []float64
+	var pcm []float32
 	rate := 0
 	chapters := []Chapter{{Title: "Headlines", Start: 0}}
 	current := map[string]bool{}
@@ -173,7 +179,11 @@ func Render(ctx context.Context, sp *Speech, s *Script, ed *edition.Edition, cas
 		if l.Gap != nil {
 			gap = *l.Gap
 		}
-		pcm = append(pcm, make([]float64, int(gap*float64(rate)))...)
+		silence := int(gap * float64(rate))
+		if len(pcm)+silence+len(f) > int(MaxAudio.Seconds())*rate {
+			return nil, errors.New("audio would run past twelve minutes")
+		}
+		pcm = append(pcm, make([]float32, silence)...)
 		if story {
 			current = map[string]bool{}
 			for _, id := range l.Items {
@@ -189,9 +199,6 @@ func Render(ctx context.Context, sp *Speech, s *Script, ed *edition.Edition, cas
 		recent = append(recent, l.Who)
 		if len(recent) > 3 {
 			recent = recent[1:]
-		}
-		if time.Duration(len(pcm))*time.Second/time.Duration(rate) > MaxAudio {
-			return nil, errors.New("audio would run past fifteen minutes")
 		}
 	}
 	if rate == 0 || len(pcm) == 0 {

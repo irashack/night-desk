@@ -19,6 +19,13 @@ import (
 // paper, date, file and expiry.
 const URLLifetime = 12 * time.Hour
 
+// Expiry is when a URL handed out at now expires: URLLifetime later,
+// rounded up to the hour so the URL (and the reader API's ETag over an
+// edition carrying it) stays the same within the hour.
+func Expiry(now time.Time) time.Time {
+	return now.Add(URLLifetime + time.Hour).Truncate(time.Hour)
+}
+
 // Signer signs and checks audio URLs with a key kept in the data directory.
 type Signer struct{ key []byte }
 
@@ -74,7 +81,7 @@ func (s *Signer) URL(paper, date, file string, exp time.Time) string {
 // Check reports whether exp and sig authorise file at now.
 func (s *Signer) Check(paper, date, file, exp, sig string, now time.Time) bool {
 	e, err := strconv.ParseInt(exp, 10, 64)
-	if err != nil || now.Unix() > e || e > now.Add(URLLifetime+time.Minute).Unix() {
+	if err != nil || now.Unix() > e || e > now.Add(URLLifetime+time.Hour+time.Minute).Unix() {
 		return false
 	}
 	return hmac.Equal([]byte(sig), []byte(s.mac(paper, date, file, e)))

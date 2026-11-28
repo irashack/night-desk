@@ -4520,11 +4520,7 @@
           }
         },
         "summary": "Submit the audio edition's script for a published edition; the server checks it against the edition and renders it",
-        "x-nightdesk-capability": "publish",
-        "x-nightdesk-capability-any": [
-          "publish",
-          "draft"
-        ]
+        "x-nightdesk-capability": "publish"
       }
     },
     "/api/v1/events": {
