@@ -28,7 +28,7 @@
   // One fresh URL per failure: a file that still fails after it is broken,
   // not expired, and asking again would loop.
   let retried = false;
-  player.addEventListener('playing', () => { retried = false; });
+  player.addEventListener('playing', () => { box.classList.remove('listen-failed'); });
   player.addEventListener('error', () => {
     if (retried || refreshing) { box.classList.add('listen-failed'); return; }
     retried = true;

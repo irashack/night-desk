@@ -27,7 +27,7 @@ func ParseWAV(b []byte) (samples []int16, rate int, err error) {
 			rate = int(binary.LittleEndian.Uint32(b[body+4:]))
 			bits = int(binary.LittleEndian.Uint16(b[body+14:]))
 			if (format != 1 && format != 0xFFFE) || bits != 16 || channels < 1 || channels > 2 || rate < 8000 || rate > 48000 {
-				return nil, 0, errors.New("WAV: need 16-bit PCM, mono or stereo")
+				return nil, 0, errors.New("WAV: need 16-bit PCM, mono or stereo, 8 to 48 kHz")
 			}
 		case "data":
 			if channels == 0 {
@@ -118,12 +118,13 @@ func Loudness(a []float32, rate int) float64 {
 	for i := 0; i+4 <= len(bins); i++ {
 		powers = append(powers, (bins[i]+bins[i+1]+bins[i+2]+bins[i+3])/float64(4*step))
 	}
-	if len(powers) == 0 && len(bins) > 0 {
-		var total float64
+	if len(powers) == 0 && len(a) > 0 {
+		// Shorter than one block: measure the whole clip as one.
+		total := sum
 		for _, b := range bins {
 			total += b
 		}
-		powers = append(powers, total/float64(len(bins)*step))
+		powers = append(powers, total/float64(len(a)))
 	}
 	lufs := func(p float64) float64 { return -0.691 + 10*math.Log10(p) }
 	gate := func(threshold float64) float64 {

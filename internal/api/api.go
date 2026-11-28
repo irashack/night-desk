@@ -34,6 +34,8 @@ type Server struct {
 	// AudioWake, when set, is signalled after a script arrives so the audio
 	// loop renders it at once.
 	AudioWake chan struct{}
+	// AudioDir holds rendered audio files, so status can tell a missing one.
+	AudioDir string
 	// Now, when set, replaces the clock for draft run claims (tests).
 	Now func() time.Time
 }

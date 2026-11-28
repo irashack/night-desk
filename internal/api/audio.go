@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/irashack/night-desk/internal/audio"
@@ -64,7 +65,7 @@ func (s *Server) statusFor(r *http.Request, date string, ed *edition.Edition, wa
 			st.Problems, _ = audio.Validate(s, ed, p.paper, audio.CastFor(cfg.Server.Audio, p.paper), date)
 		}
 	}
-	if row.File != "" {
+	if row.File != "" && s.audioPresent(p.paper.ID, date, row.File) {
 		st.State, st.Kind, st.DurationSeconds, st.RenderedAt = "ready", row.Kind, int(row.Duration.Seconds()), row.RenderedAt
 		_ = json.Unmarshal(row.Chapters, &st.Chapters)
 	}
@@ -143,4 +144,14 @@ func (s *Server) audioEdition(w http.ResponseWriter, r *http.Request) (string, *
 		return "", nil, false
 	}
 	return date, ed, true
+}
+
+// audioPresent reports whether a rendered file is on disk (a restore may
+// have skipped data_dir/audio). Without AudioDir it trusts the row.
+func (s *Server) audioPresent(paper, date, file string) bool {
+	if s.AudioDir == "" {
+		return true
+	}
+	_, err := os.Stat(audio.Path(s.AudioDir, paper, date, file))
+	return err == nil
 }

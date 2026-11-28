@@ -22,7 +22,10 @@ import (
 // (a new script, edition or voice block starts again).
 const MaxAttempts = 4
 
-var fileID = regexp.MustCompile(`^[0-9a-f]{16}$`)
+var (
+	fileID   = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	fileName = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}-[0-9a-f]{16}\.flac(\.tmp)?$`)
+)
 
 // ValidFile reports whether name is a rendered file's ID.
 func ValidFile(name string) bool { return fileID.MatchString(name) }
@@ -274,7 +277,7 @@ func (l *Loop) current(ctx context.Context, a *config.Audio, p config.Paper, dat
 		return "", false
 	}
 	for _, q := range cfg.Papers {
-		if q.ID == p.ID {
+		if q.ID == p.ID && cfg.AudioOn(q) {
 			plan := PlanFor(cfg.Server.Audio, q, ed, date, row, publishedAt, l.now())
 			if plan == nil {
 				return "", false
@@ -318,8 +321,8 @@ func (l *Loop) Prune(ctx context.Context) {
 		files, _ := os.ReadDir(filepath.Join(l.Dir, paper.Name()))
 		for _, f := range files {
 			name := f.Name()
-			if len(name) < 10 || !(strings.HasSuffix(name, ".flac") || strings.HasSuffix(name, ".tmp")) {
-				continue
+			if !fileName.MatchString(name) {
+				continue // not one of ours
 			}
 			if name[:10] < cutoff || (strings.HasSuffix(name, ".tmp") && l.stale(f)) {
 				os.Remove(filepath.Join(l.Dir, paper.Name(), name))

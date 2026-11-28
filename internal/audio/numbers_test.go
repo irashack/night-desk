@@ -53,3 +53,16 @@ func TestSignedURL(t *testing.T) {
 		t.Fatal("URL beyond the lifetime accepted")
 	}
 }
+
+func TestShortClipLoudness(t *testing.T) {
+	a := make([]float32, 1200) // 50 ms at 24 kHz
+	for i := range a {
+		a[i] = 0.1
+		if i%2 == 1 {
+			a[i] = -0.1
+		}
+	}
+	if l := Loudness(a, 24000); l < -40 || l > 0 {
+		t.Fatalf("short clip measured %.1f LUFS", l)
+	}
+}

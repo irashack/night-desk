@@ -250,7 +250,7 @@ func serve(manager *config.Manager, db *store.Store, log *slog.Logger) int {
 	audioDir := filepath.Join(c.Server.DataDir, "audio")
 	readerServer.Audio, readerServer.AudioDir = audioSigner, audioDir
 	audioWake := make(chan struct{}, 1)
-	apiServer := &api.Server{Store: db, Config: desk.Config, Images: images.New(c.Server.DataDir), Log: log, Editorial: desk, AudioWake: audioWake}
+	apiServer := &api.Server{Store: db, Config: desk.Config, Images: images.New(c.Server.DataDir), Log: log, Editorial: desk, AudioWake: audioWake, AudioDir: audioDir}
 	operatorHandler, e := operator.New(db, desk.Config)
 	if e != nil {
 		log.Error("operator initialization failed", "error", e)
