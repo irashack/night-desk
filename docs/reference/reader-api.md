@@ -61,6 +61,10 @@ and with everything else that ends a reader's sessions: a password change or res
 an administrator removing the account or ending its sessions, or a change of
 `server.auth.mode`.
 
+Like a browser session, a token does not end when the identity provider or proxy
+disables the account: remove the reader from the paper's `readers` (or the account,
+in `local` mode) to end it at once.
+
 The API reads only the `Authorization` header, never the browser's cookie, so it
 needs no CSRF token.
 
