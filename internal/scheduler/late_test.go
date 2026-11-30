@@ -133,3 +133,65 @@ func TestLateClaimRules(t *testing.T) {
 		t.Fatalf("ordinary claim before the deadline: %d", code)
 	}
 }
+
+// Empty late polls (feeds down after a missed deadline) hand their attempt back,
+// so the day can still be published once the feeds recover.
+func TestEmptyLatePollsKeepTheDay(t *testing.T) {
+	db := database(t, t.TempDir())
+	defer db.Close()
+	s := scope(t, db)
+	p := paper()
+	p.AgentRole = "none"
+	now := at("2026-10-30T12:00:00Z")
+	sched := runner(db, p, &now)
+	sched.Tick(ctx)
+	limits := store.DraftBudget{MaxCalls: 3, MaxTokens: 1000}
+	for range 2 * store.MaxRunAttempts {
+		lease, err := db.ClaimLateDraftRun(ctx, s, "2026-10-30", limits, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ReportDraftRun(ctx, s, "2026-10-30", lease.ID, "worker", "empty", store.DraftSpend{}, 0, nil, now); err != nil {
+			t.Fatal(err)
+		}
+		for range 3 {
+			now = now.Add(10 * time.Minute)
+			sched.Tick(ctx)
+		}
+	}
+	run, err := db.EnsureRun(ctx, p.ID, "2026-10-30")
+	if err != nil || run.State != "missed" || run.Attempts != 1 || run.DraftAttempts != 0 {
+		t.Fatal("empty late polls must not use up the day", run, err)
+	}
+	// The feeds recover: the late edition still publishes.
+	lease, err := db.ClaimLateDraftRun(ctx, s, "2026-10-30", limits, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ReportDraftRun(ctx, s, "2026-10-30", lease.ID, "worker", "submitted", store.DraftSpend{Calls: 3, Tokens: 900}, 0, body(), now); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Minute)
+	sched.Tick(ctx)
+	if _, err = db.Edition(ctx, s, "2026-10-30"); err != nil {
+		t.Fatal("the recovered late edition must publish", err)
+	}
+}
+
+// Only a late lease may report "empty": an ordinary claim reads candidates first.
+func TestEmptyOutcomeNeedsLateLease(t *testing.T) {
+	db := database(t, t.TempDir())
+	defer db.Close()
+	s := scope(t, db)
+	now := at("2026-10-30T10:00:00Z")
+	lease, err := db.ClaimDraftRun(ctx, s, "2026-10-30", store.DraftBudget{MaxCalls: 3, MaxTokens: 1000}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ReportDraftRun(ctx, s, "2026-10-30", lease.ID, "worker", "empty", store.DraftSpend{}, 0, nil, now); !errors.Is(err, store.ErrRunConflict) {
+		t.Fatal("empty on an ordinary lease must be refused", err)
+	}
+	if _, err = db.ReportDraftRun(ctx, s, "2026-10-30", lease.ID, "worker", "failed", store.DraftSpend{}, 0, nil, now); err != nil {
+		t.Fatal(err)
+	}
+}

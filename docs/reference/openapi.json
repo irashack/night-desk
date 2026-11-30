@@ -10124,7 +10124,8 @@
                   "outcome": {
                     "enum": [
                       "submitted",
-                      "failed"
+                      "failed",
+                      "empty"
                     ],
                     "type": "string"
                   },
