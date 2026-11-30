@@ -326,7 +326,7 @@ func (s *Server) editionView(r *http.Request, date string) (view, error) {
 			}
 		}
 		section.Items = append(section.Items, opinions...)
-		if cfg.Key == "economy" && v.Paper.Boxes.Markets && ed.Boxes != nil && ed.Boxes.Markets != nil && ed.Boxes.Markets.Source != "" && ed.Boxes.Markets.AsOf != "" {
+		if cfg.Key == v.Paper.MarketsSection() && v.Paper.Boxes.Markets && ed.Boxes != nil && ed.Boxes.Markets != nil && ed.Boxes.Markets.Source != "" && ed.Boxes.Markets.AsOf != "" {
 			section.Markets = ed.Boxes.Markets
 		}
 		v.Sections = append(v.Sections, section)

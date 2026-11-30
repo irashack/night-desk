@@ -53,7 +53,7 @@ papers:
         title: Economy
         required: true
         brief: Focus on household costs and local effects.
-    boxes: {weather: true, sun: true, solunar: true, markets: false}  # markets show only in a section keyed economy
+    boxes: {weather: true, sun: true, solunar: true, markets: false}  # markets: in the section with markets: true, else one keyed economy
     readers:
       - issuer: https://identity.example
         subject_file: /run/secrets/reader-subject
@@ -240,7 +240,9 @@ absent optional fields are omitted. See the generic writing pipeline in
 [integrations/hermes](../integrations/hermes/README.md).
 
 `units` is `imperial` (the default: °F and mph) or `metric` (°C and km/h) for the
-weather box. `locale` is a language and region such as `en-GB` or `de-DE` (default
+weather box. The markets box (`boxes.markets`, filled by the agent) shows in the
+section with `markets: true`, at most one, or else in a section keyed `economy`.
+`locale` is a language and region such as `en-GB` or `de-DE` (default
 `en-US`), used for the paper's Google News searches (`google_news` sources and the
 search a `find_sources` section starts with), so they return that edition's
 stories. The reader itself stays in English.

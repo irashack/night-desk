@@ -337,3 +337,22 @@ func TestPushHeadlineOptIn(t *testing.T) {
 		}
 	}
 }
+
+func TestMarketsSection(t *testing.T) {
+	p := Paper{Sections: []Section{{Key: "news", Title: "News"}, {Key: "money", Title: "Money"}}}
+	if got := p.MarketsSection(); got != "economy" {
+		t.Fatalf("default markets section %q", got)
+	}
+	p.Sections[1].Markets = true
+	if got := p.MarketsSection(); got != "money" {
+		t.Fatalf("marked markets section %q", got)
+	}
+	ed := Editorial{Masthead: "Daily", Sections: p.Sections}
+	if problems := ed.Problems(); len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	ed.Sections = []Section{{Key: "news", Title: "News", Markets: true}, {Key: "money", Title: "Money", Markets: true}}
+	if problems := ed.Problems(); len(problems) != 1 || !strings.HasPrefix(problems[0], "sections[1].markets") {
+		t.Fatal(problems)
+	}
+}

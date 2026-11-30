@@ -35,8 +35,6 @@ and stored data keep the [upgrade promise](upgrading.md).
 - One gathering worker for several papers: one process looping over several
   worker keys, sharing its models and host cool-off, instead of one container
   per paper.
-- The markets box in a section of the operator's choice; today it shows only in a
-  section keyed `economy`, which standalone papers do not have.
 - `nightdesk accounts role` (make an account an administrator or a reader without
   the web page) and `nightdesk key rotate` (issue a matching key, revoke the old).
 

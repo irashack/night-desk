@@ -6631,6 +6631,9 @@
                           "lean": {
                             "type": "boolean"
                           },
+                          "markets": {
+                            "type": "boolean"
+                          },
                           "required": {
                             "type": "boolean"
                           },
@@ -7173,6 +7176,9 @@
                         "lean": {
                           "type": "boolean"
                         },
+                        "markets": {
+                          "type": "boolean"
+                        },
                         "required": {
                           "type": "boolean"
                         },
@@ -7589,6 +7595,9 @@
                             "type": "string"
                           },
                           "lean": {
+                            "type": "boolean"
+                          },
+                          "markets": {
                             "type": "boolean"
                           },
                           "required": {
@@ -8839,6 +8848,9 @@
                           "lean": {
                             "type": "boolean"
                           },
+                          "markets": {
+                            "type": "boolean"
+                          },
                           "required": {
                             "type": "boolean"
                           },
@@ -9388,6 +9400,9 @@
                                           "type": "string"
                                         },
                                         "lean": {
+                                          "type": "boolean"
+                                        },
+                                        "markets": {
                                           "type": "boolean"
                                         },
                                         "required": {
