@@ -9,6 +9,16 @@ self.addEventListener('install', (event) => { event.waitUntil(caches.open(SHELL)
 self.addEventListener('activate', (event) => {
   event.waitUntil(Promise.all([self.clients.claim(), caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('nd-') && k !== SHELL && k !== PAPER).map((k) => caches.delete(k))))]));
 });
+// A versioned asset (/static/app.js?v=<hash>) replaces its older versions,
+// so each release does not leave the previous one behind in the shell cache.
+async function putShell(cache, req, res) {
+  const url = new URL(typeof req === 'string' ? req : req.url, self.location.origin);
+  if (url.search) for (const old of await cache.keys()) {
+    const u = new URL(old.url);
+    if (u.pathname === url.pathname && u.search && u.search !== url.search) await cache.delete(old);
+  }
+  await cache.put(req, res);
+}
 async function saveLatest(response, revision) {
   if (revision !== generation) return;
   const text = await response.clone().text();
@@ -33,7 +43,7 @@ async function saveLatest(response, revision) {
       if (res.ok && !res.redirected && (image ? res.headers.get('Content-Type')?.startsWith('image/jpeg') : true)) {
         // Logout invalidates even an in-flight edition/image fill.
         if (revision !== generation) return;
-        await (image ? cache : await caches.open(SHELL)).put(path, res);
+        if (image) await cache.put(path, res); else await putShell(await caches.open(SHELL), path, res);
       }
     } catch (_) {}
   }
@@ -51,7 +61,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/static/')) {
     event.respondWith((async () => {
       const c = await caches.open(SHELL), hit = await c.match(req); if (hit) return hit;
-      const res = await fetch(req); if (res.ok) await c.put(req, res.clone()); return res;
+      const res = await fetch(req); if (res.ok) await putShell(c, req, res.clone()); return res;
     })()); return;
   }
   if (url.pathname.startsWith('/img/')) {
