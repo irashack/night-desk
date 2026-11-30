@@ -143,6 +143,37 @@ func TestTokenReservationAndRetryBudget(t *testing.T) {
 		})
 	}
 }
+
+// A 429 is never billed, so its retry returns the reservation; the same budget
+// that a 5xx exhausts after one attempt (retry token ceiling) still finishes.
+func TestRateLimitReleasesReservation(t *testing.T) {
+	b, _ := NewBudget(Limits{10, 300})
+	calls := 0
+	c := clientFor(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls < 3 {
+			w.WriteHeader(429)
+			return
+		}
+		completion(w, `{"ok":true}`)
+	}, Options{Budget: b, MaxRetries: 2, Backoff: time.Millisecond})
+	var a answer
+	if _, e := c.Complete(context.Background(), request(), &a); e != nil || calls != 3 || !a.OK {
+		t.Fatalf("calls=%d err=%v", calls, e)
+	}
+	if s := b.Spending(); s.Calls != 3 || s.Tokens != 15 {
+		t.Fatalf("429 attempts count as calls but spend no tokens: %+v", s)
+	}
+	b, _ = NewBudget(Limits{10, 300})
+	calls = 0
+	c = clientFor(t, func(w http.ResponseWriter, r *http.Request) { calls++; w.WriteHeader(429) }, Options{Budget: b, MaxRetries: 2, Backoff: time.Millisecond})
+	if _, e := c.Complete(context.Background(), request(), &a); e == nil || errors.Is(e, ErrBudget) || calls != 3 {
+		t.Fatalf("calls=%d err=%v", calls, e)
+	}
+	if s := b.Spending(); s.Calls != 3 || s.Tokens != 0 {
+		t.Fatalf("%+v", s)
+	}
+}
 func TestConcurrentBudget(t *testing.T) {
 	b, _ := NewBudget(Limits{MaxCalls: 3, MaxTokens: 100000})
 	var calls atomic.Int32

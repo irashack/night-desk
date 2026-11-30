@@ -159,6 +159,10 @@ func (c *AnthropicClient) Complete(ctx context.Context, r Request, dst any) (usa
 			if status != 429 && (status < 500 || status > 599) {
 				return usage, fmt.Errorf("model: HTTP %d", status)
 			}
+			if status == 429 {
+				// A rate limit is never billed; a 5xx may be, so it keeps its reservation.
+				c.options.Budget.release(reserved)
+			}
 			if attempt == c.options.MaxRetries {
 				return usage, fmt.Errorf("model: HTTP %d after bounded retries", status)
 			}
