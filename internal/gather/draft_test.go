@@ -530,3 +530,65 @@ func TestDraftOnceWithoutModels(t *testing.T) {
 		})
 	}
 }
+
+// A late claim that finds no candidates reports "empty", which hands its attempt
+// back; a server that predates "empty" refuses it and gets "failed" instead.
+func TestWorkerLateClaimWithEmptyPool(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		refuse bool
+		want   []string
+	}{
+		{name: "server knows empty", want: []string{"empty"}},
+		{name: "older server", refuse: true, want: []string{"empty", "failed"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var outcomes []string
+			apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method + " " + r.URL.Path {
+				case "GET /api/v1/paper":
+					json.NewEncoder(w).Encode(map[string]any{"agent_role": "none", "deadline": "06:30", "timezone": "America/Chicago", "masthead": "Daily", "sections": []config.Section{{Key: "news", Title: "News"}}})
+				case "GET /api/v1/drafts/2026-10-30":
+					w.WriteHeader(404)
+				case "POST /api/v1/runs/2026-10-30/claim":
+					json.NewEncoder(w).Encode(map[string]any{"lease_id": "lease", "expires_at": time.Now().Add(time.Hour), "remaining": model.Limits{MaxCalls: 4, MaxTokens: 1000}})
+				case "GET /api/v1/candidates":
+					fmt.Fprint(w, `{"candidates":[]}`)
+				case "POST /api/v1/runs/2026-10-30/report":
+					var report struct {
+						LeaseID string `json:"lease_id"`
+						Outcome string `json:"outcome"`
+						Spend   struct{ Calls, Tokens int }
+					}
+					if err := json.NewDecoder(r.Body).Decode(&report); err != nil || report.LeaseID != "lease" || report.Spend.Calls != 0 {
+						t.Errorf("unexpected report: %#v %v", report, err)
+					}
+					outcomes = append(outcomes, report.Outcome)
+					if tc.refuse && report.Outcome == "empty" {
+						w.WriteHeader(422)
+						fmt.Fprint(w, `{"errors":[{"path":"outcome","message":"must be submitted or failed"}]}`)
+						return
+					}
+					fmt.Fprint(w, `{"revision":0,"warnings":[]}`)
+				default:
+					t.Errorf("unexpected worker request: %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(500)
+				}
+			}))
+			defer apiServer.Close()
+			worker, err := New(apiServer.URL, "worker-key", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tier := model.TierConfig{BaseURL: "http://127.0.0.1:1/v1", Model: "test"}
+			now, _ := time.Parse(time.RFC3339, "2026-10-30T20:00:00Z")
+			drafted, err := worker.DraftOnce(context.Background(), DraftConfig{Models: &model.Config{Fast: tier, Writer: tier}}, model.Options{}, now)
+			if drafted || err != nil {
+				t.Fatal(drafted, err)
+			}
+			if strings.Join(outcomes, ",") != strings.Join(tc.want, ",") {
+				t.Fatal(outcomes)
+			}
+		})
+	}
+}

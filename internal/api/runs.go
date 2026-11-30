@@ -17,7 +17,7 @@ import (
 
 type runReportRequest struct {
 	LeaseID          string           `json:"lease_id"`
-	Outcome          string           `json:"outcome" enum:"submitted,failed"`
+	Outcome          string           `json:"outcome" enum:"submitted,failed,empty"`
 	Spend            store.DraftSpend `json:"spend"`
 	ExpectedRevision int64            `json:"expected_revision,omitempty" minimum:"0"`
 	Draft            *edition.Edition `json:"draft,omitempty"`
@@ -113,8 +113,8 @@ func (s *Server) reportRun(w http.ResponseWriter, r *http.Request) {
 	if json.Unmarshal(obj["lease_id"], &lease) != nil || lease == "" {
 		problems = append(problems, problem{"lease_id", "must be a non-empty string"})
 	}
-	if json.Unmarshal(obj["outcome"], &outcome) != nil || (outcome != "submitted" && outcome != "failed") {
-		problems = append(problems, problem{"outcome", "must be submitted or failed"})
+	if json.Unmarshal(obj["outcome"], &outcome) != nil || (outcome != "submitted" && outcome != "failed" && outcome != "empty") {
+		problems = append(problems, problem{"outcome", "must be submitted, failed or empty"})
 	}
 	var spend map[string]json.RawMessage
 	if json.Unmarshal(obj["spend"], &spend) != nil || spend == nil {

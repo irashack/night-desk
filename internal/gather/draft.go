@@ -200,6 +200,16 @@ func (w *Worker) DraftOnce(ctx context.Context, c DraftConfig, options model.Opt
 		return false, err
 	}
 	if len(candidates) == 0 {
+		if leased {
+			// A late claim with nothing to draft hands its attempt back, so
+			// empty polls do not use up the day before its feeds recover.
+			// A server without "empty" refuses it; the deferred report then
+			// says "failed" as before.
+			report, _ := json.Marshal(map[string]any{"lease_id": lease.ID, "outcome": "empty", "spend": store.DraftSpend{}})
+			if w.request(ctx, "POST", "/api/v1/runs/"+date+"/report", report, nil) == nil {
+				reported = true
+			}
+		}
 		return false, nil
 	}
 	paper := drafting.Paper{Masthead: p.Masthead, Place: p.Place, Timezone: p.Timezone, Limits: p.Rules().Limits}

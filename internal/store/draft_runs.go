@@ -111,7 +111,7 @@ func (s *Store) claimDraftRun(ctx context.Context, scope auth.PaperScope, date s
 	if err != nil {
 		return DraftLease{}, err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO draft_run_leases(id,paper_id,date,expires_at,reserved_calls,reserved_tokens) VALUES (?,?,?,?,?,?)`, lease.ID, paper, date, lease.ExpiresAt.Unix(), lease.Remaining.MaxCalls, lease.Remaining.MaxTokens)
+	_, err = tx.ExecContext(ctx, `INSERT INTO draft_run_leases(id,paper_id,date,expires_at,reserved_calls,reserved_tokens,late) VALUES (?,?,?,?,?,?,?)`, lease.ID, paper, date, lease.ExpiresAt.Unix(), lease.Remaining.MaxCalls, lease.Remaining.MaxTokens, late)
 	if err != nil {
 		return DraftLease{}, err
 	}
@@ -122,12 +122,15 @@ func (s *Store) claimDraftRun(ctx context.Context, scope auth.PaperScope, date s
 // same transaction, fenced by both the lease and expected draft revision (0 for
 // no draft). A delayed worker cannot replace an editor's work or approval.
 // Repeating a settled report returns the original revision without refunding twice.
+// Outcome "empty" is only for a late lease that found nothing to draft: it
+// refunds like "failed", and also returns the claim's attempt and the run's
+// missed state, so polling a missed day until its feeds recover costs nothing.
 func (s *Store) ReportDraftRun(ctx context.Context, scope auth.PaperScope, date, leaseID, who, outcome string, spend DraftSpend, expected int64, body *edition.Edition, at time.Time) (int64, error) {
 	paper, err := scopeID(scope)
 	if err != nil {
 		return 0, err
 	}
-	if spend.Calls < 0 || spend.Tokens < 0 || spend.CostMicros < 0 || (outcome != "failed" && outcome != "submitted") || (outcome == "submitted") != (body != nil) {
+	if spend.Calls < 0 || spend.Tokens < 0 || spend.CostMicros < 0 || (outcome != "failed" && outcome != "submitted" && outcome != "empty") || (outcome == "submitted") != (body != nil) {
 		return 0, ErrRunConflict
 	}
 	eventPaper := s.eventPaper(paper)
@@ -146,7 +149,8 @@ func (s *Store) ReportDraftRun(ctx context.Context, scope auth.PaperScope, date,
 	var oldOutcome sql.NullString
 	var oldCalls, oldTokens sql.NullInt64
 	var revision int64
-	err = tx.QueryRowContext(ctx, `SELECT expires_at,reserved_calls,reserved_tokens,outcome,calls,tokens,revision FROM draft_run_leases WHERE id=? AND paper_id=? AND date=?`, leaseID, paper, date).Scan(&expires, &reservedCalls, &reservedTokens, &oldOutcome, &oldCalls, &oldTokens, &revision)
+	var late bool
+	err = tx.QueryRowContext(ctx, `SELECT expires_at,reserved_calls,reserved_tokens,outcome,calls,tokens,revision,late FROM draft_run_leases WHERE id=? AND paper_id=? AND date=?`, leaseID, paper, date).Scan(&expires, &reservedCalls, &reservedTokens, &oldOutcome, &oldCalls, &oldTokens, &revision, &late)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrRunConflict
 	}
@@ -159,8 +163,14 @@ func (s *Store) ReportDraftRun(ctx context.Context, scope auth.PaperScope, date,
 		}
 		return 0, ErrRunConflict
 	}
-	if at.Unix() >= expires {
+	if at.Unix() >= expires || outcome == "empty" && !late {
 		return 0, ErrRunConflict
+	}
+	if outcome == "empty" {
+		_, err = tx.ExecContext(ctx, `UPDATE runs SET draft_attempts=max(draft_attempts-1,0),state='missed' WHERE paper_id=? AND date=? AND state='drafting'`, paper, date)
+		if err != nil {
+			return 0, err
+		}
 	}
 	if body != nil {
 		var runState string

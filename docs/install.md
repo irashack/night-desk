@@ -276,7 +276,9 @@ Every required section needs a story before the draft can be submitted. If the
 deadline passes with nothing drafted (the worker was down, say), the run is
 *missed*; until local midnight the worker may still draft a late edition, and the
 deadline policy then applies to it as at the deadline: a `none` paper publishes it,
-a `reviewer` paper holds it for review or publishes it marked unreviewed. Earlier
+a `reviewer` paper holds it for review or publishes it marked unreviewed. A late
+poll that finds nothing to draft (feeds down, say) reports `empty` and uses no
+attempt, so the edition can still go out once the feeds recover. Earlier
 missed days are never backfilled. A late edition counts as a deadline miss.
 
 ```yaml
