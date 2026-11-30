@@ -90,6 +90,19 @@ test('republishing a date prunes images no longer in the edition', async () => {
   assert.equal(await (await h.caches.open('nd-paper-v1')).match(old), undefined);
 });
 
+test('a new asset version replaces the old one in the shell cache', async () => {
+  const h = harness(); await h.dispatch('install', {});
+  h.setNetwork(async (req) => typeof req === 'string' ? new Response('asset') : documentResponse()); await h.navigate('/');
+  h.setNetwork(async (req) => typeof req === 'string' ? new Response('asset') : new Response(html().replace('?v=one', '?v=two'))); await h.navigate('/');
+  h.setNetwork(async () => new Response('css'));
+  await h.dispatch('fetch', {request: {url: origin + '/static/app.css?v=one', method: 'GET'}});
+  await h.dispatch('fetch', {request: {url: origin + '/static/app.css?v=two', method: 'GET'}});
+  const shell = (await (await h.caches.open('nd-shell-v3')).keys()).map((r) => r.url.slice(origin.length));
+  assert.ok(shell.includes('/static/app.js?v=two') && shell.includes('/static/app.css?v=two'));
+  assert.ok(!shell.includes('/static/app.js?v=one') && !shell.includes('/static/app.css?v=one'));
+  assert.ok(shell.includes('/static/app.js') && shell.includes('/static/app.css'), 'install-time copies stay');
+});
+
 test('a notification click opens the notified paper through /push/open', async () => {
   const h = harness();
   await h.dispatch('notificationclick', {notification: {close() {}}});
