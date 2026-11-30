@@ -445,6 +445,24 @@ func (s *Server) reservedName(username string) bool {
 	return false
 }
 
+// pageZone is the time zone the Account and Readers pages show times in:
+// the signed-in reader's paper, else the first configured paper, else the
+// server's own zone. The image's zone is UTC, which readers rarely live in.
+func (s *Server) pageZone(r *http.Request) *time.Location {
+	name := current(r).paper.Timezone
+	if name == "" {
+		if papers := s.Config().Papers; len(papers) > 0 {
+			name = papers[0].Timezone
+		}
+	}
+	if name != "" {
+		if loc, err := time.LoadLocation(name); err == nil {
+			return loc
+		}
+	}
+	return time.Local
+}
+
 // account loads the signed-in local account.
 func (s *Server) account(w http.ResponseWriter, r *http.Request) (store.Account, bool) {
 	a, err := s.Store.Account(r.Context(), current(r).scope.Session().Subject)
@@ -458,12 +476,13 @@ func (s *Server) account(w http.ResponseWriter, r *http.Request) (store.Account,
 func (s *Server) accountView(r *http.Request, a store.Account) authView {
 	v := authView{Page: "account", Title: "Account", CSRF: current(r).scope.Session().CSRF, Username: a.Username, Admin: a.Admin, Passkeys: true}
 	if s.passkeys != nil {
+		zone := s.pageZone(r)
 		list, err := s.Store.Passkeys(r.Context(), a.Username)
 		if err == nil {
 			for _, p := range list {
-				row := passkeyRow{ID: base64.RawURLEncoding.EncodeToString(p.ID), Name: p.Name, Created: p.Created.In(time.Local).Format("2 Jan 2006"), LastUsed: "Never"}
+				row := passkeyRow{ID: base64.RawURLEncoding.EncodeToString(p.ID), Name: p.Name, Created: p.Created.In(zone).Format("2 Jan 2006"), LastUsed: "Never"}
 				if !p.LastUsed.IsZero() {
-					row.LastUsed = p.LastUsed.In(time.Local).Format("2 Jan 2006")
+					row.LastUsed = p.LastUsed.In(zone).Format("2 Jan 2006")
 				}
 				v.PasskeyRows = append(v.PasskeyRows, row)
 			}
@@ -566,8 +585,9 @@ func (s *Server) adminView(r *http.Request, a store.Account) (authView, error) {
 	if err != nil {
 		return v, err
 	}
+	zone := s.pageZone(r)
 	for _, x := range list {
-		v.Accounts = append(v.Accounts, accountRow{Username: x.Username, Admin: x.Admin, Passkeys: x.Passkeys, Created: x.Created.In(time.Local).Format("2 Jan 2006")})
+		v.Accounts = append(v.Accounts, accountRow{Username: x.Username, Admin: x.Admin, Passkeys: x.Passkeys, Created: x.Created.In(zone).Format("2 Jan 2006")})
 	}
 	v.Pending, err = s.Store.PendingInvites(r.Context(), s.now())
 	return v, err
@@ -629,7 +649,7 @@ func (s *Server) adminInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderAdmin(w, r, a, func(v *authView) {
-		v.Link, v.LinkExpires = link, expires.In(time.Local).Format("2 Jan 15:04 MST")
+		v.Link, v.LinkExpires = link, expires.In(s.pageZone(r)).Format("2 Jan 15:04 MST")
 		v.Notice = "Invite created."
 		if name != "" {
 			v.Notice = "Invite created for " + name + "."
@@ -656,7 +676,7 @@ func (s *Server) adminReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderAdmin(w, r, a, func(v *authView) {
-		v.Link, v.LinkExpires = link, expires.In(time.Local).Format("2 Jan 15:04 MST")
+		v.Link, v.LinkExpires = link, expires.In(s.pageZone(r)).Format("2 Jan 15:04 MST")
 		v.Notice = "Password reset link for " + target + ". Their password works until they use it; using it removes their passkeys and signs them out everywhere."
 	})
 }

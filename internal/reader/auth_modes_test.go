@@ -273,6 +273,10 @@ func TestLocalInvitesResetsAndRemoval(t *testing.T) {
 	csrf := hidden(t, page, "csrf")
 	r, page := admin.post("/admin/invite", url.Values{"csrf": {csrf}})
 	expect(t, r, page, http.StatusOK, "Invite created", "1 unused link")
+	// The expiry is in the paper's zone, not the server's (UTC in the image).
+	if !regexp.MustCompile(`until \d+ \w+ \d\d:\d\d C[SD]T`).MatchString(page) {
+		t.Fatalf("invite expiry not in the paper's zone: %s", page)
+	}
 	link := linkPattern.FindString(page)
 	if link == "" {
 		t.Fatal("no invite link")
