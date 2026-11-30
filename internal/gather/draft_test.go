@@ -27,6 +27,7 @@ func TestWorkerDraftWindowAndRoles(t *testing.T) {
 		exists                               bool
 		sendBack                             bool
 		refuse                               bool // the server refuses the claim: the run is not missed
+		otherOpen                            bool // the other date has no draft, and the server refuses its claim
 		status                               int
 		want                                 bool
 		wantErr                              bool
@@ -41,6 +42,9 @@ func TestWorkerDraftWindowAndRoles(t *testing.T) {
 		{name: "at deadline", role: "none", at: "2026-10-30T11:30:00Z", refuse: true},
 		{name: "after deadline", role: "reviewer", at: "2026-10-30T11:30:01Z", refuse: true},
 		{name: "late edition after a missed deadline", role: "none", at: "2026-10-30T20:00:00Z", want: true},
+		{name: "late edition inside a long lead", role: "none", at: "2026-10-30T20:00:00Z", lead: "24h", want: true},
+		{name: "late edition just before midnight", role: "reviewer", at: "2026-10-31T04:59:00Z", lead: "24h", want: true},
+		{name: "unmissed today falls through to tomorrow", role: "none", at: "2026-10-30T20:00:00Z", lead: "24h", date: "2026-10-31", otherOpen: true, want: true},
 		{name: "author", role: "author", at: "2026-10-30T11:00:00Z"},
 		{name: "default author", at: "2026-10-30T11:00:00Z"},
 		{name: "send back", role: "reviewer", at: "2026-10-30T11:00:00Z", sendBack: true, want: true},
@@ -149,6 +153,18 @@ func TestWorkerDraftWindowAndRoles(t *testing.T) {
 					}
 					submitted++
 					fmt.Fprint(w, `{"revision":1,"warnings":[]}`)
+				case "GET /api/v1/drafts/2026-10-30", "GET /api/v1/drafts/2026-10-31":
+					// The other date: published, or open but not missed.
+					if tc.otherOpen {
+						w.WriteHeader(404)
+					} else {
+						fmt.Fprint(w, `{"state":"published","body":{"schema":1}}`)
+					}
+				case "POST /api/v1/runs/2026-10-30/claim", "POST /api/v1/runs/2026-10-31/claim":
+					if !tc.otherOpen {
+						t.Error("claimed a published date")
+					}
+					w.WriteHeader(http.StatusConflict)
 				default:
 					t.Errorf("unexpected worker request: %s %s", r.Method, r.URL.Path)
 					w.WriteHeader(500)
