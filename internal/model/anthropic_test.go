@@ -165,6 +165,11 @@ func TestAnthropicRetriesAndErrors(t *testing.T) {
 	if b.Spending().Calls != 3 {
 		t.Errorf("each attempt consumes the run budget: %+v", b.Spending())
 	}
+	// The 529 keeps its reservation (it may be billed); the 429 returns its own.
+	reserved := 64 + 100 + len("Return JSON.") + 16
+	if got := b.Spending().Tokens; got != reserved+20 {
+		t.Errorf("tokens %d, want one kept reservation (%d) plus usage (20)", got, reserved)
+	}
 	attempts = 0
 	c = claudeFor(t, "claude-opus-5-5", "", func(w http.ResponseWriter, r *http.Request) {
 		attempts++

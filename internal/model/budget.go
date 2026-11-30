@@ -21,8 +21,10 @@ type Spending struct {
 
 // Budget is shared by both tiers for exactly one run. Tokens includes input and
 // output. Before each HTTP attempt it reserves UTF-8 bytes plus framing for input
-// and the requested output ceiling. Failed/unknown attempts keep the reservation;
-// successful attempts settle to provider usage. Providers must honor max_tokens.
+// and the requested output ceiling. Failed/unknown attempts keep the reservation
+// (a 5xx may still be billed); a 429 is never billed, so it returns its tokens
+// but still counts as a call. Successful attempts settle to provider usage.
+// Providers must honor max_tokens.
 // A tokenizer-independent estimate cannot enforce a remote provider's billing;
 // usage above the reservation exhausts the budget before another call is allowed.
 type Budget struct {
@@ -62,6 +64,13 @@ func (b *Budget) addCost(p *Price, input, output int) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.spent.CostMicros += int64(float64(input)*p.InputPerMTok + float64(output)*p.OutputPerMTok + 0.5)
+}
+
+// release returns an attempt's reserved tokens; the attempt still counts as a call.
+func (b *Budget) release(reserved int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.spent.Tokens -= reserved
 }
 func (b *Budget) settle(reserved, actual int) error {
 	b.mu.Lock()

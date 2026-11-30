@@ -281,6 +281,10 @@ func (c *Client) Complete(ctx context.Context, r Request, dst any) (usage Usage,
 			// Never propagate a provider error body: it may echo keys or prompts.
 			io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 			resp.Body.Close()
+			if resp.StatusCode == 429 {
+				// A rate limit is never billed; a 5xx may be, so it keeps its reservation.
+				c.options.Budget.release(reserved)
+			}
 			if attempt == c.options.MaxRetries {
 				return usage, fmt.Errorf("model: HTTP %d after bounded retries", resp.StatusCode)
 			}
