@@ -94,14 +94,23 @@ func workerConfigProblem(prefix string, err error) error {
 	return errors.New(prefix + ": invalid configuration")
 }
 
+// draftPaper is the paper as the worker reads it, with the readers' notes.
+type draftPaper struct {
+	config.Paper
+	ReaderNotes string `json:"reader_notes"`
+}
+
 // DraftOnce drafts the upcoming publication date inside draft_lead, which may
 // start on the preceding local date. The server leases each attempt and reserves
 // its spending; this HTTP-only worker never approves or publishes.
+//
+// Until local midnight, today's edition may still be drafted late if its
+// deadline passed with nothing to publish; the server only grants a late claim
+// for a missed run on the paper's current local date. That catch-up comes
+// first, even when a long draft_lead (or a deadline just after midnight) has
+// already opened tomorrow's window.
 func (w *Worker) DraftOnce(ctx context.Context, c DraftConfig, options model.Options, now time.Time) (bool, error) {
-	var p struct {
-		config.Paper
-		ReaderNotes string `json:"reader_notes"`
-	}
+	var p draftPaper
 	if err := w.request(ctx, "GET", "/api/v1/paper", nil, &p); err != nil {
 		return false, err
 	}
@@ -116,17 +125,25 @@ func (w *Worker) DraftOnce(ctx context.Context, c DraftConfig, options model.Opt
 	if err != nil {
 		return false, err
 	}
-	late := false
+	today, err := scheduler.Deadline(p.Paper, now)
+	todayPassed := err == nil && !now.Before(today)
 	if now.Before(deadline.Add(-lead)) {
-		// Outside the lead window, today's edition may still be drafted late if its
-		// deadline passed with nothing to publish; the server only grants a late
-		// claim for a missed run on the paper's current local date.
-		today, err := scheduler.Deadline(p.Paper, now)
-		if err != nil || now.Before(today) {
+		if !todayPassed {
 			return false, nil
 		}
-		deadline, late = today, true
+		return w.draftDate(ctx, c, options, p, today, true)
 	}
+	if todayPassed && today.Format("2006-01-02") != deadline.Format("2006-01-02") {
+		if drafted, err := w.draftDate(ctx, c, options, p, today, true); drafted || err != nil {
+			return drafted, err
+		}
+	}
+	return w.draftDate(ctx, c, options, p, deadline, false)
+}
+
+// draftDate drafts the edition due at deadline; late claims only a missed run.
+func (w *Worker) draftDate(ctx context.Context, c DraftConfig, options model.Options, p draftPaper, deadline time.Time, late bool) (bool, error) {
+	var err error
 	date := deadline.Format("2006-01-02")
 	var existing store.Draft
 	err = w.request(ctx, "GET", "/api/v1/drafts/"+date, nil, &existing)
