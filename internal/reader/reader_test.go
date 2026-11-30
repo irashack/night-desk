@@ -657,6 +657,17 @@ func TestBoxes(t *testing.T) {
 	if market < economy || market > faith {
 		t.Fatal("markets outside economy section")
 	}
+	// A section marked markets takes the box from economy.
+	for i := range f.cfg.Papers[0].Sections {
+		f.cfg.Papers[0].Sections[i].Markets = f.cfg.Papers[0].Sections[i].Key == "faith"
+	}
+	html = body(t, f.get(t, "/"))
+	if market, faith := strings.Index(html, `aria-label="Markets"`), strings.Index(html, `id="section-faith"`); market < faith || strings.Count(html, `aria-label="Markets"`) != 1 {
+		t.Fatal("markets not moved to the marked section")
+	}
+	for i := range f.cfg.Papers[0].Sections {
+		f.cfg.Papers[0].Sections[i].Markets = false
+	}
 	ed.Boxes.Markets.Source = ""
 	f.publish(t, f.a, "2026-10-27", ed, nil)
 	html = body(t, f.get(t, "/"))

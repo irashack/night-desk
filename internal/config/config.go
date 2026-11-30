@@ -95,6 +95,9 @@ type Section struct {
 	// its own: a topic search feed at once, then outlet feeds a model suggests and
 	// the worker verifies. Sections added from the reader set it.
 	FindSources bool `json:"find_sources,omitempty"`
+	// Markets shows the markets box (boxes.markets) in this section. Without
+	// one, the box shows in a section keyed economy, if the paper has one.
+	Markets bool `json:"markets,omitempty"`
 }
 type Motto struct {
 	Guidance string `json:"guidance"`
@@ -181,6 +184,16 @@ func (c *Config) Paper(id string) (Paper, bool) {
 		}
 	}
 	return Paper{}, false
+}
+
+// MarketsSection is the key of the section that shows the markets box.
+func (p Paper) MarketsSection() string {
+	for _, s := range p.Sections {
+		if s.Markets {
+			return s.Key
+		}
+	}
+	return "economy"
 }
 func (p Paper) Rules() edition.PaperRules {
 	r := edition.PaperRules{}

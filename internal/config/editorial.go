@@ -74,9 +74,13 @@ func (e Editorial) check(add func(p, r string), b string, allowOPML bool) {
 	if e.Voice != nil {
 		e.Voice.check(add, b+"voice.")
 	}
-	keys := map[string]bool{}
+	keys, markets := map[string]bool{}, false
 	for j, s := range e.Sections {
 		path := fmt.Sprintf("%ssections[%d].", b, j)
+		if s.Markets && markets {
+			add(path+"markets", "only one section may show the markets box")
+		}
+		markets = markets || s.Markets
 		if !slug.MatchString(s.Key) || keys[s.Key] {
 			add(path+"key", "must be a unique slug")
 		}
