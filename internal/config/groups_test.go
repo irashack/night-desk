@@ -26,13 +26,13 @@ func TestGroupReaders(t *testing.T) {
 		t.Fatal("group session lifetime default", c.Server.GroupSessionLifetime)
 	}
 	// All three reader forms side by side.
-	three := strings.Replace(valid, "    subject: reader-one\n", "    subject: reader-one\n  - issuer: https://id.example\n    subject_file: "+subjectPath+"\n  - issuer: https://id.example\n    group: arcadia-family\n", 1)
+	three := strings.Replace(valid, "    subject: reader-one\n", "    subject: reader-one\n  - issuer: https://id.example\n    subject_file: "+subjectPath+"\n  - issuer: https://id.example\n    group: c-family\n", 1)
 	write(t, path, strings.Replace(three, "  data_dir: data\n", "  data_dir: data\n  group_session_lifetime: 2h\n", 1))
 	if c, err = Load(path); err != nil {
 		t.Fatal(err)
 	}
 	readers := c.Papers[0].Readers
-	if len(readers) != 3 || readers[0].ResolvedSubject() != "reader-one" || readers[1].ResolvedSubject() != "reader-two" || readers[2].Group != "arcadia-family" {
+	if len(readers) != 3 || readers[0].ResolvedSubject() != "reader-one" || readers[1].ResolvedSubject() != "reader-two" || readers[2].Group != "c-family" {
 		t.Fatal("reader forms", readers)
 	}
 	if !c.HasGroupReaders() || !slices.Equal(c.SignInScopes(), []string{"openid", "groups"}) || c.GroupLifetime() != 2*time.Hour {

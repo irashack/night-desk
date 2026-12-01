@@ -15,7 +15,7 @@ import (
 func (f *fixture) withShared(t *testing.T) {
 	t.Helper()
 	lat, lon := 41.0, -87.0
-	f.cfg.Papers = append(f.cfg.Papers, config.Paper{ID: "c", Masthead: "The Arcadia Daily", Timezone: "America/Chicago", Latitude: &lat, Longitude: &lon, Look: "broadsheet", Sections: []config.Section{{Key: "economy", Title: "Economy"}, {Key: "faith", Title: "Faith"}}, Readers: []config.Reader{{Issuer: f.p.server.URL, Group: "family"}}})
+	f.cfg.Papers = append(f.cfg.Papers, config.Paper{ID: "c", Masthead: "The C Daily", Timezone: "America/Chicago", Latitude: &lat, Longitude: &lon, Look: "broadsheet", Sections: []config.Section{{Key: "economy", Title: "Economy"}, {Key: "faith", Title: "Faith"}}, Readers: []config.Reader{{Issuer: f.p.server.URL, Group: "family"}}})
 	f.publish(t, paperScope(t, f.db, "c"), "2026-11-20", sampleEdition(), nil)
 }
 func (f *fixture) newBrowser() {
@@ -76,12 +76,12 @@ func TestSubjectReaderWithGroupPaper(t *testing.T) {
 	session, _ := f.session(t)
 	// The own paper stays at /, with a switcher to the shared one.
 	html := body(t, f.get(t, "/"))
-	if !strings.Contains(html, "The A Gazette") || !strings.Contains(html, `<a href="/p/c/">The Arcadia Daily</a>`) || !strings.Contains(html, `<a href="/" aria-current="page">The A Gazette</a>`) || !strings.Contains(html, `href="/sections"`) {
+	if !strings.Contains(html, "The A Gazette") || !strings.Contains(html, `<a href="/p/c/">The C Daily</a>`) || !strings.Contains(html, `<a href="/" aria-current="page">The A Gazette</a>`) || !strings.Contains(html, `href="/sections"`) {
 		t.Fatal("own paper or switcher missing")
 	}
 	r = f.get(t, "/p/c/")
 	html = body(t, r)
-	if r.StatusCode != 200 || !strings.Contains(html, "The Arcadia Daily") || !strings.Contains(html, `<meta name="base" content="/p/c">`) || !strings.Contains(html, `href="/p/c/archive"`) || strings.Contains(html, `href="/sections"`) {
+	if r.StatusCode != 200 || !strings.Contains(html, "The C Daily") || !strings.Contains(html, `<meta name="base" content="/p/c">`) || !strings.Contains(html, `href="/p/c/archive"`) || strings.Contains(html, `href="/sections"`) {
 		t.Fatal("shared paper page", r.StatusCode)
 	}
 	for _, path := range []string{"/p/c/e/2026-11-20", "/p/c/archive", "/p/c/search?q=researched"} {
@@ -130,7 +130,7 @@ func TestSubjectReaderWithGroupPaper(t *testing.T) {
 		t.Fatal("stale group archive", r.StatusCode)
 	}
 	r.Body.Close()
-	if html = body(t, f.get(t, "/")); !strings.Contains(html, "The A Gazette") || !strings.Contains(html, `<a href="/p/c/">The Arcadia Daily</a>`) {
+	if html = body(t, f.get(t, "/")); !strings.Contains(html, "The A Gazette") || !strings.Contains(html, `<a href="/p/c/">The C Daily</a>`) {
 		t.Fatal("own paper or refresh link after group expiry")
 	}
 	if r = f.get(t, "/p/b/"); r.StatusCode != 404 {
@@ -157,7 +157,7 @@ func TestGroupOnlyReader(t *testing.T) {
 	r.Body.Close()
 	session, _ := f.session(t)
 	html := body(t, f.get(t, "/"))
-	if !strings.Contains(html, "The Arcadia Daily") || strings.Contains(html, `class="papers"`) || strings.Contains(html, `href="/sections"`) || !strings.Contains(html, `<meta name="base" content="">`) {
+	if !strings.Contains(html, "The C Daily") || strings.Contains(html, `class="papers"`) || strings.Contains(html, `href="/sections"`) || !strings.Contains(html, `<meta name="base" content="">`) {
 		t.Fatal("group paper is not the default, or offers editing")
 	}
 	// Sections stay with subject readers.
@@ -300,18 +300,18 @@ func TestPreGroupSessionSignsInAgain(t *testing.T) {
 
 func TestReturnPath(t *testing.T) {
 	for in, want := range map[string]string{
-		"/p/c/":                    "/p/c/",
-		"/p/c/e/2026-11-20?x=1":    "/p/c/e/2026-11-20?x=1",
-		"/p/arcadia-daily/archive": "/p/arcadia-daily/archive",
-		"/":                        "",
-		"/sections":                "",
-		"//evil.example/p/c/":      "",
-		"https://evil.example/p/":  "",
-		"/p/c":                     "",
-		"/p/../sections":           "",
-		"/p/c/../../sections":      "",
-		"/p/c/\\evil":              "",
-		"/p/C/":                    "",
+		"/p/c/":                   "/p/c/",
+		"/p/c/e/2026-11-20?x=1":   "/p/c/e/2026-11-20?x=1",
+		"/p/c-daily/archive":      "/p/c-daily/archive",
+		"/":                       "",
+		"/sections":               "",
+		"//evil.example/p/c/":     "",
+		"https://evil.example/p/": "",
+		"/p/c":                    "",
+		"/p/../sections":          "",
+		"/p/c/../../sections":     "",
+		"/p/c/\\evil":             "",
+		"/p/C/":                   "",
 	} {
 		if got := returnPath(in); got != want {
 			t.Errorf("%q: %q", in, got)

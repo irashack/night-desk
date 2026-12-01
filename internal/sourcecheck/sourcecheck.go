@@ -215,12 +215,6 @@ func SentenceCount(text string) int {
 	return count
 }
 
-// sentenceCount keeps the lower-case name of the Python source for callers in
-// this package; SentenceCount is the public spelling.
-func sentenceCount(text string) int {
-	return SentenceCount(text)
-}
-
 func isSingleLetter(word string) bool {
 	runes := []rune(word)
 	return len(runes) == 1 && unicode.IsLetter(runes[0])
@@ -260,12 +254,6 @@ func AcronymCasedTokens(text string) []string {
 		previous = token
 	}
 	return found
-}
-
-// acronymCasedTokens keeps the lower-case name of the Python source for
-// callers in this package; AcronymCasedTokens is the public spelling.
-func acronymCasedTokens(text string) []string {
-	return AcronymCasedTokens(text)
 }
 
 func containsString(values []string, want string) bool {

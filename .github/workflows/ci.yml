@@ -31,6 +31,9 @@ jobs:
             printf '%s\n' "$unformatted"
             exit 1
           fi
+      - name: Make sure ffmpeg is there
+        # TestFLACDecodes skips without it.
+        run: command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; }
       - name: Test
         run: go test ./...
       - name: Check generated contracts

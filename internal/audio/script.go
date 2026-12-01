@@ -14,7 +14,6 @@ import (
 	"io"
 	"regexp"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -413,15 +412,6 @@ func names(text string) []string {
 
 // isInitial reports a single capital letter, as in "P. D.".
 func isInitial(w string) bool { return utf8.RuneCountInString(w) == 1 }
-
-// Weekday is the edition date's weekday, for sign-offs.
-func Weekday(date string) string {
-	d, err := time.Parse("2006-01-02", date)
-	if err != nil {
-		return ""
-	}
-	return d.Weekday().String()
-}
 
 // Encode returns the script as stored.
 func (s *Script) Encode() []byte {

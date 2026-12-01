@@ -4,8 +4,8 @@ Night Desk is a complete daily-paper service that stands on its own and works wi
 any agent, or none. What exists today: gathering and source checks in an isolated
 worker, drafting with OpenAI-compatible models or Claude, the draft and review
 protocol over HTTP, MCP and signed webhooks, edition schemas v1 and v2, coverage
-lean, web push, and an installable, offline-capable reader with a reading view
-for stories the worker kept the text of. How it is built is in
+lean, web push, an optional audio edition, and an installable, offline-capable
+reader with a reading view for stories the worker kept the text of. How it is built is in
 [design.md](design.md).
 
 Planned work keeps the existing boundaries: model calls and web fetching stay in

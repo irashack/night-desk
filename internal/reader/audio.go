@@ -72,7 +72,7 @@ func (s *Server) listen(w http.ResponseWriter, r *http.Request) {
 
 // audioFile serves a rendered audio file to whoever holds its signed URL. It
 // reads no session: iOS's media loader drops HttpOnly cookies, and a cookie
-// check made every iPhone playback loop back to sign-in (homelab-ops #4585).
+// check made every iPhone playback loop back to sign-in.
 func (s *Server) audioFile(w http.ResponseWriter, r *http.Request) {
 	paper, date, file := r.PathValue("paper"), r.PathValue("date"), strings.TrimSuffix(r.PathValue("file"), ".flac")
 	q := r.URL.Query()
