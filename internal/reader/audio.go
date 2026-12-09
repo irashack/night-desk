@@ -101,8 +101,47 @@ func (s *Server) audioFile(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if rg := r.Header.Get("Range"); r.Method == http.MethodGet && (rg == "" || strings.HasPrefix(rg, "bytes=0-")) {
+		s.Usage.Play(paper) // a start, not every range request of one playback
+	}
 	w.Header().Set("Content-Type", "audio/flac")
 	w.Header().Set("Cache-Control", "private, max-age=43200, immutable")
 	w.Header().Set("Content-Disposition", "inline")
 	http.ServeContent(w, r, file+".flac", st.ModTime(), f)
+}
+
+const (
+	audioOnNote  = "Audio is on. The player appears here once the update is ready."
+	audioOffNote = "Audio is off. Turn it on any time in the menu."
+)
+
+// audioChoice records the paper's reader turning its audio edition on or off
+// (the front page's offer and the Menu's switch), then shows the front page.
+func (s *Server) audioChoice(w http.ResponseWriter, r *http.Request) {
+	p := current(r)
+	if s.Editorial == nil || !p.scope.CanEdit() || !s.Config().Server.Audio.OfferOn() {
+		http.NotFound(w, r)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	if r.ParseForm() != nil {
+		http.Error(w, "Invalid form", 400)
+		return
+	}
+	if !validCSRF(r) {
+		http.Error(w, "Invalid CSRF token", 403)
+		return
+	}
+	choice := r.PostForm.Get("audio")
+	if choice != "on" && choice != "off" {
+		http.Error(w, "Invalid form", 400)
+		return
+	}
+	if err := s.Editorial.SetAudio(r.Context(), p.scope.PaperScope(), choice == "on"); err != nil {
+		http.Error(w, "Audio choice unavailable", 500)
+		return
+	}
+	s.Usage.AudioChoice(p.paper.ID, choice == "on")
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, p.base+"/?audio="+choice, http.StatusSeeOther)
 }

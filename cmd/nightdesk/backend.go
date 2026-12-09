@@ -27,6 +27,7 @@ import (
 	"github.com/irashack/night-desk/internal/reader"
 	"github.com/irashack/night-desk/internal/scheduler"
 	"github.com/irashack/night-desk/internal/store"
+	usagecount "github.com/irashack/night-desk/internal/usage"
 	"github.com/irashack/night-desk/internal/webhook/delivery"
 )
 
@@ -249,6 +250,8 @@ func serve(manager *config.Manager, db *store.Store, log *slog.Logger) int {
 	}
 	audioDir := filepath.Join(c.Server.DataDir, "audio")
 	readerServer.Audio, readerServer.AudioDir = audioSigner, audioDir
+	counters := usagecount.New()
+	readerServer.Usage = counters
 	audioWake := make(chan struct{}, 1)
 	apiServer := &api.Server{Store: db, Config: desk.Config, Images: images.New(c.Server.DataDir), Log: log, Editorial: desk, AudioWake: audioWake, AudioDir: audioDir}
 	operatorHandler, e := operator.New(db, desk.Config)
@@ -297,6 +300,19 @@ func serve(manager *config.Manager, db *store.Store, log *slog.Logger) int {
 	defer func() { stop(); <-schedulerDone; <-deliveryDone; <-pushDone; <-audioDone }()
 	go func() { done <- server.Serve(listener) }()
 	log.Info("server started", "listen", c.Server.Listen)
+	// Usage metrics listen on their own address, kept off the public network.
+	if m := c.Server.Metrics; m != nil {
+		metricsListener, e := net.Listen("tcp", m.Listen)
+		if e != nil {
+			log.Error("metrics listen failed", "error", e)
+			return 1
+		}
+		hashed := func() bool { mm := manager.Current().Server.Metrics; return mm != nil && mm.HashPapers }
+		metrics := &http.Server{Handler: counters.Handler(desk.Config, hashed), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+		go func() { _ = metrics.Serve(metricsListener) }()
+		defer metrics.Close()
+		log.Info("metrics started", "listen", m.Listen)
+	}
 	select {
 	case e := <-done:
 		if !errors.Is(e, http.ErrServerClosed) {

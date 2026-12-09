@@ -9,6 +9,7 @@ import (
 
 	"github.com/irashack/night-desk/internal/push"
 	"github.com/irashack/night-desk/internal/store"
+	"github.com/irashack/night-desk/internal/usage"
 )
 
 // subscription is the browser's PushSubscription.toJSON().
@@ -131,6 +132,9 @@ func (s *Server) pushOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	if papers := scope.Papers(); ok && len(papers) > 0 && paper != papers[0].Paper {
 		target = paperBase(paper) + "/"
+	}
+	if ok {
+		s.Usage.Open(paper, usage.Push, usage.Web)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, target, http.StatusSeeOther)

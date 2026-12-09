@@ -14,6 +14,7 @@ import (
 	"github.com/irashack/night-desk/internal/edition"
 	"github.com/irashack/night-desk/internal/lean"
 	"github.com/irashack/night-desk/internal/store"
+	"github.com/irashack/night-desk/internal/usage"
 	"github.com/irashack/night-desk/internal/weather"
 )
 
@@ -96,6 +97,11 @@ type view struct {
 	Spot string
 	// Audio is the edition's audio player, when it has one.
 	Audio *audioView
+	// AudioChoice offers the paper's reader the Menu's audio edition switch,
+	// AudioOn is its state, AudioOffer shows the front page's one-time offer
+	// and AudioNote confirms a choice just made.
+	AudioChoice, AudioOn, AudioOffer bool
+	AudioNote                        string
 	// Story is the reading view's story, set only on that page.
 	Story *storyView
 	// Account and Admin link a local account's pages; SignOut offers sign-out
@@ -163,6 +169,9 @@ func (s *Server) base(r *http.Request) view {
 	if s.Push != nil {
 		v.PushKey = s.Push.PublicKey()
 	}
+	if s.Editorial != nil && p.scope.CanEdit() && cfg.Server.Audio.OfferOn() {
+		v.AudioChoice, v.AudioOn = true, cfg.AudioOn(p.paper)
+	}
 	return v
 }
 func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
@@ -177,6 +186,18 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		http.Error(w, "Reader unavailable", 500)
 	default:
+		s.Usage.Open(v.Paper.ID, usage.Edition, usage.Web)
+		if v.AudioChoice && r.PathValue("date") == "" {
+			switch r.URL.Query().Get("audio") {
+			case "on":
+				v.AudioNote = audioOnNote
+			case "off":
+				v.AudioNote = audioOffNote
+			default:
+				_, chosen := s.Editorial.AudioChoice(v.Paper.ID)
+				v.AudioOffer = !chosen && !v.AudioOn
+			}
+		}
 		s.render(w, "edition", v)
 	}
 }
@@ -444,5 +465,9 @@ func (s *Server) recordFeedback(r *http.Request, date, item, kind string) error 
 		return errNotInPaper
 	}
 	session := p.scope.Session()
-	return s.Store.AddFeedback(r.Context(), p.scope.PaperScope(), store.Feedback{Date: date, ItemID: item, Kind: kind, ReaderIssuer: session.Issuer, ReaderSubject: session.Subject})
+	if err := s.Store.AddFeedback(r.Context(), p.scope.PaperScope(), store.Feedback{Date: date, ItemID: item, Kind: kind, ReaderIssuer: session.Issuer, ReaderSubject: session.Subject}); err != nil {
+		return err
+	}
+	s.Usage.Feedback(p.paper.ID, kind)
+	return nil
 }

@@ -45,6 +45,19 @@ type Server struct {
 	GroupSessionLifetime string `json:"group_session_lifetime"`
 	// Audio, when set, renders opted-in papers' audio editions.
 	Audio *Audio `json:"audio,omitempty"`
+	// Metrics, when set, serves usage counts (Prometheus) on its own address.
+	Metrics *Metrics `json:"metrics,omitempty"`
+}
+
+// Metrics serves GET /metrics: counts of what readers opened, their feedback
+// and audio plays, per paper, with no reader identities.
+type Metrics struct {
+	// Listen is the metrics address, such as :9464. Keep it off the public
+	// network: it needs no sign-in.
+	Listen string `json:"listen"`
+	// HashPapers shows each paper as "p-" and a short hash of its id instead
+	// of the id, for installs whose paper ids are readers' names.
+	HashPapers bool `json:"hash_papers,omitempty"`
 }
 type OIDC struct {
 	Issuer           string   `json:"issuer"`
@@ -443,6 +456,13 @@ func (c *Config) Validate() error {
 	c.Gather.check(add)
 	if c.Server.Audio != nil {
 		c.Server.Audio.check(add)
+	}
+	if m := c.Server.Metrics; m != nil {
+		if _, _, err := net.SplitHostPort(m.Listen); err != nil {
+			add("server.metrics.listen", "must be host:port or :port")
+		} else if m.Listen == c.Server.Listen {
+			add("server.metrics.listen", "must differ from server.listen")
+		}
 	}
 	if c.Lean.RatingsFile != "" {
 		text("lean.ratings_file", c.Lean.RatingsFile)
