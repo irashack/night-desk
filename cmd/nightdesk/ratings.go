@@ -25,7 +25,7 @@ func ratingsCommand(args []string, out, errOut io.Writer) int {
 	var src lean.Source
 	flags.StringVar(&src.Name, "name", "", "ratings source name")
 	flags.StringVar(&src.URL, "url", "", "ratings source URL")
-	flags.StringVar(&src.License, "license", "", "ratings licence")
+	flags.StringVar(&src.License, "license", "", "ratings license")
 	flags.StringVar(&src.Attribution, "attribution", "", "attribution shown wherever a rating appears")
 	path := flags.String("out", "", "ratings file to write")
 	force := flags.Bool("force", false, "replace an existing ratings file")

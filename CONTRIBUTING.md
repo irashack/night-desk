@@ -46,4 +46,4 @@ CI checks that both are up to date.
 - New third-party Go modules need a stated reason.
 
 By contributing you agree that your contribution is licensed under the
-[MIT licence](LICENSE).
+[MIT license](LICENSE).

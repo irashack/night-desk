@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/irashack/night-desk/actions/workflows/ci.yml"><img src="https://github.com/irashack/night-desk/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/irashack/night-desk/releases"><img src="https://img.shields.io/github/v/release/irashack/night-desk?include_prereleases&sort=semver" alt="Release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
 Night Desk is a small, self-hosted service that puts together a personal daily
@@ -193,7 +193,7 @@ Bug reports, ideas and pull requests are welcome; see
 [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems privately as
 described in [SECURITY.md](SECURITY.md).
 
-## Licence
+## License
 
 MIT © Ira Shackelford. Fonts, ported code and credited ideas are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the

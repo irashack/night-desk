@@ -22,13 +22,13 @@
  },
  "fonts": {
   "UnifrakturCook": {
-   "licence": "OFL-1.1",
+   "license": "OFL-1.1",
    "files": [
     "unifrakturcook-bold.woff2"
    ]
   },
   "Old Standard TT": {
-   "licence": "OFL-1.1",
+   "license": "OFL-1.1",
    "files": [
     "oldstandard-regular.woff2",
     "oldstandard-bold.woff2",
@@ -36,13 +36,13 @@
    ]
   },
   "Libre Franklin": {
-   "licence": "OFL-1.1",
+   "license": "OFL-1.1",
    "files": [
     "librefranklin-var.woff2"
    ]
   },
   "Source Serif 4": {
-   "licence": "OFL-1.1",
+   "license": "OFL-1.1",
    "files": [
     "sourceserif4-regular.woff2",
     "sourceserif4-bold.woff2",
@@ -50,7 +50,7 @@
    ]
   },
   "IBM Plex Sans": {
-   "licence": "OFL-1.1",
+   "license": "OFL-1.1",
    "files": [
     "ibmplexsans-regular.woff2",
     "ibmplexsans-medium.woff2",

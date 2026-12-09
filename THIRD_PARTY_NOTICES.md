@@ -1,7 +1,7 @@
 # Third-party notices
 
 Night Desk's own code is MIT licensed; see [LICENSE](LICENSE). Dependencies keep
-their upstream licences.
+their upstream licenses.
 
 ## MuckScraper
 
@@ -58,7 +58,7 @@ for tests or tooling are not linked and are not listed.
 
 Direct dependencies:
 
-| Module | Version | Licence |
+| Module | Version | License |
 | --- | --- | --- |
 | `codeberg.org/readeck/go-readability/v2` | v2.1.3 | MIT |
 | `github.com/anthropics/anthropic-sdk-go` | v1.84.0 | MIT |
@@ -77,7 +77,7 @@ Direct dependencies:
 
 Indirect dependencies:
 
-| Module | Version | Licence |
+| Module | Version | License |
 | --- | --- | --- |
 | `github.com/andybalholm/cascadia` | v1.3.3 | BSD-2-Clause |
 | `github.com/bahlo/generic-list-go` | v0.2.0 | BSD-3-Clause |
@@ -136,7 +136,7 @@ given build are recorded in `go.mod`, `go.sum` and the binary's build metadata
 
 Old Standard TT, Libre Franklin, UnifrakturCook, Source Serif 4 and IBM Plex Sans
 (the Late Edition theme's faces, Latin subsets from Fontsource) are bundled under
-the SIL Open Font License 1.1. Their full copyright and licence texts accompany the fonts in
+the SIL Open Font License 1.1. Their full copyright and license texts accompany the fonts in
 [`web/static/fonts/`](web/static/fonts/).
 
 ## Ideas and optional operator-imported data

@@ -375,11 +375,11 @@ from an `outlet,domain,lean[,factuality]` CSV:
 
 ```sh
 nightdesk ratings import --name 'Example Ratings' --url https://ratings.example \
-  --license 'licence you hold' --attribution 'Ratings by Example Ratings' \
+  --license 'license you hold' --attribution 'Ratings by Example Ratings' \
   --out ratings.json ratings.csv
 ```
 
-The source's name, URL, licence and attribution are required, and the attribution
+The source's name, URL, license and attribution are required, and the attribution
 is shown wherever a rating appears. AllSides is one possible source, only under
 [its own terms](https://www.allsides.com/media-bias/media-bias-ratings).
 
