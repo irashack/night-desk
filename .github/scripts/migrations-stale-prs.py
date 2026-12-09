@@ -13,8 +13,7 @@ on its head commit (MIGRATIONS_CONTEXT overrides the name), which holds the
 merge until it is rebased, and comments once to say why.
 
 Works on GitHub Actions and compatible forges: needs GITHUB_TOKEN, GITHUB_SERVER_URL,
-GITHUB_REPOSITORY and the run's GITHUB_RUN_ID (GITHUB_RUN_NUMBER elsewhere)
-(GitHub), as both set them, and the repository fetched into the current
+GITHUB_REPOSITORY and the run's GITHUB_RUN_ID (GITHUB_RUN_NUMBER elsewhere), and the repository fetched into the current
 directory with an authenticated origin.
 """
 
