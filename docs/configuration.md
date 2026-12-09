@@ -418,9 +418,10 @@ server:
     # voices: {anchor: af_heart, correspondent: am_michael}  # used when a paper names none
     # script_wait: 45m                 # how long to wait for the agent's script
     # retention_days: 30
+    # offer: true                      # let each paper's reader turn it on or off (default)
 papers:
 - id: daily
-  audio: true                          # the paper's opt-in (needs server.audio)
+  audio: true                          # the paper's default (needs server.audio)
   voice:                               # optional; the paper's agent may edit it
     anchor: {name: Isabel, voice: af_heart, speed: 1.05}
     correspondents:
@@ -431,6 +432,16 @@ papers:
     pronounce: {Knuth: nˈuθ}          # Kokoro (misaki) phonemes, applied to every turn
     speeds: {ceremony: 0.92}           # named speeds a script line may use
 ```
+
+**The reader's choice.** With `server.audio` set, the paper's own reader (the
+one who may edit Sections) chooses. A paper that is not on yet offers it once on
+the front page of its newest edition ("Listen to your paper", with Add audio and
+No thanks), and the Menu has an Audio edition switch from then on. Both are plain
+forms (`POST /audio`) that work without JavaScript. The reader's choice wins over
+`papers[].audio`, which stays the default for a reader who never chose; the
+paper's agent sees the result as `audio` in its paper. Group papers' readers are
+never asked. `offer: false` removes the offer and the switch and makes
+`papers[].audio` decide again.
 
 [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) is the free choice: it
 runs on a CPU (a five-minute update renders in two to five minutes on a few
@@ -606,6 +617,32 @@ when Open-Meteo is unavailable (a request waits at most five seconds).
 
 The app icons are generated from the SVG sources in `web/brand` with
 `go run ./web/icon-gen`; see [the brand guide](brand/README.md).
+
+## Usage metrics
+
+`server.metrics` serves usage counts in Prometheus' text format on an address of
+its own, so a dashboard can show whether readers open their papers:
+
+```yaml
+server:
+  metrics:
+    listen: ":9464"          # keep it off the public network: it needs no sign-in
+    # hash_papers: true      # show papers as p-<8 hex digits> (for ids that are readers' names)
+```
+
+`GET /metrics` reports counters since the server started (use `increase()`):
+
+| Metric | Labels | Counts |
+| --- | --- | --- |
+| `nightdesk_reader_opens_total` | `paper`, `what` (`edition`, `story`, `push`), `via` (`web`, `app`) | front pages and stories opened, and taps on a "paper landed" notification |
+| `nightdesk_reader_feedback_total` | `paper`, `kind` (`up`, `down`, `save`, `unsave`) | feedback recorded |
+| `nightdesk_audio_plays_total` | `paper` | audio editions started (the first byte, not each range request) |
+| `nightdesk_audio_choices_total` | `paper`, `choice` (`on`, `off`) | readers turning the audio edition on or off |
+| `nightdesk_paper_audio` (gauge) | `paper` | 1 while the paper gets an audio edition |
+
+No metric names a reader. With `hash_papers`, the label is the first eight hex
+digits of the SHA-256 of the paper id, so `printf %s daily | sha256sum` finds a
+paper's series.
 
 ## Container image and rollback
 

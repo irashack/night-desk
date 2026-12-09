@@ -38,6 +38,7 @@ type Desk struct {
 
 	mu        sync.Mutex
 	current   map[string]state
+	audio     map[string]bool // readers' audio edition choices
 	gen       uint64
 	cacheBase *config.Config
 	cacheGen  uint64
@@ -57,7 +58,11 @@ func Open(ctx context.Context, st *store.Store, base func() *config.Config, log 
 	if err != nil {
 		return nil, err
 	}
-	d := &Desk{store: st, base: base, log: log, current: map[string]state{}}
+	audio, err := st.AudioChoices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d := &Desk{store: st, base: base, log: log, current: map[string]state{}, audio: audio}
 	for paper, r := range revs {
 		s := state{revision: r.Revision}
 		if r.Body != nil {
@@ -109,8 +114,30 @@ func (d *Desk) configLocked(base *config.Config) *config.Config {
 			edits[paper] = *s.editorial
 		}
 	}
-	d.cache, d.cacheBase, d.cacheGen = base.WithEditorials(edits), base, d.gen
+	d.cache, d.cacheBase, d.cacheGen = base.WithEditorials(edits).WithAudioChoices(d.audio), base, d.gen
 	return d.cache
+}
+
+// AudioChoice reports the reader's choice for the paper's audio edition and
+// whether they ever made one.
+func (d *Desk) AudioChoice(paper string) (on, chosen bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	on, chosen = d.audio[paper]
+	return on, chosen
+}
+
+// SetAudio records the reader's choice for their paper's audio edition; the
+// effective configuration follows it at once.
+func (d *Desk) SetAudio(ctx context.Context, scope auth.PaperScope, on bool) error {
+	if err := d.store.SetAudioChoice(ctx, scope, on); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.audio[scope.PaperID()] = on
+	d.gen++
+	return nil
 }
 
 // Revision reports a paper's current revision (0: never edited) and whether an

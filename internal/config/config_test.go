@@ -93,6 +93,8 @@ func TestValidation(t *testing.T) {
 		{"subject: reader-one", "subject: ''", "papers[0].readers[0].subject"},
 		{"look: broadsheet", "look: broadsheet\n  typo: true", "typo"},
 		{"  listen: \"127.0.0.1:8080\"", "  listen: \"127.0.0.1:8080\"\n  listen: x", "listen"},
+		{"  listen: \"127.0.0.1:8080\"", "  listen: \"127.0.0.1:8080\"\n  metrics: {listen: nope}", "server.metrics.listen"},
+		{"  listen: \"127.0.0.1:8080\"", "  listen: \"127.0.0.1:8080\"\n  metrics: {listen: \"127.0.0.1:8080\"}", "server.metrics.listen"},
 	} {
 		t.Run(tt.path+tt.to, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.yaml")

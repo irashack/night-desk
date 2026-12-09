@@ -34,7 +34,14 @@ type Audio struct {
 	ScriptWait string `json:"script_wait,omitempty"`
 	// RetentionDays keeps each rendered file this long (default 30).
 	RetentionDays int `json:"retention_days,omitempty"`
+	// Offer lets each paper's reader turn the audio edition on or off from
+	// the reader; their choice wins over papers[].audio, which stays the
+	// default for a reader who never chose. Default: on.
+	Offer *bool `json:"offer,omitempty"`
 }
+
+// OfferOn reports whether readers may choose their paper's audio edition.
+func (a *Audio) OfferOn() bool { return a != nil && (a.Offer == nil || *a.Offer) }
 
 // AudioVoices are an install's default voices.
 type AudioVoices struct {

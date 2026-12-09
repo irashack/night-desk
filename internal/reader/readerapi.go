@@ -18,6 +18,7 @@ import (
 	"github.com/irashack/night-desk/internal/config"
 	"github.com/irashack/night-desk/internal/edition"
 	"github.com/irashack/night-desk/internal/store"
+	"github.com/irashack/night-desk/internal/usage"
 )
 
 // The reader API (v1) is the reader's pages as JSON for native apps: the
@@ -457,6 +458,7 @@ func (s *Server) apiEdition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := current(r)
+	s.Usage.Open(p.paper.ID, usage.Edition, usage.App)
 	out := apiEdition{Paper: apiPaper{ID: v.Paper.ID, Masthead: v.Paper.Masthead, Default: p.scope.Default(), Timezone: v.Paper.Timezone}, Date: v.Date, Dateline: v.Dateline, Number: v.Number, Sections: []apiSection{}, Checked: v.Checked, Pending: v.Unreviewed}
 	out.Motto = v.Motto
 	out.Audio = v.Audio
@@ -545,6 +547,7 @@ func (s *Server) apiStory(w http.ResponseWriter, r *http.Request) {
 		out.Partial = partial(snap.Text, found.Minutes)
 		out.Gathered = timePtr(snap.FetchedAt.UTC())
 	}
+	s.Usage.Open(current(r).paper.ID, usage.Story, usage.App)
 	apiJSON(w, r, http.StatusOK, out)
 }
 

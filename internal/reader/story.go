@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/irashack/night-desk/internal/edition"
+	"github.com/irashack/night-desk/internal/usage"
 )
 
 // storyView is the reading view: one story set in the paper's type from the
@@ -119,6 +120,7 @@ func (s *Server) story(w http.ResponseWriter, r *http.Request) {
 		sv.Paragraphs = nil
 	}
 	v.Story = sv
+	s.Usage.Open(p.paper.ID, usage.Story, usage.Web)
 	// The snapshot is the reader's own copy: never cached by shared caches,
 	// and the page is not indexed.
 	w.Header().Set("Cache-Control", "private, no-store")

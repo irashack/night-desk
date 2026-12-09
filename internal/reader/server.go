@@ -31,6 +31,7 @@ import (
 	"github.com/irashack/night-desk/internal/editorial"
 	"github.com/irashack/night-desk/internal/push"
 	"github.com/irashack/night-desk/internal/store"
+	"github.com/irashack/night-desk/internal/usage"
 	"github.com/irashack/night-desk/internal/weather"
 	"github.com/irashack/night-desk/web"
 	"golang.org/x/oauth2"
@@ -55,7 +56,9 @@ type Server struct {
 	// Audio signs audio edition URLs; AudioDir holds the rendered files.
 	Audio    *audio.Signer
 	AudioDir string
-	Log      *slog.Logger
+	// Usage counts opens, feedback and audio plays (nil: nothing counted).
+	Usage *usage.Counters
+	Log   *slog.Logger
 	// Banner, when set, replaces the banner every page shows (the demo's);
 	// NoBanner shows none (the demo's screenshots).
 	Banner    string
@@ -240,6 +243,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /listen/{date}", s.protect(http.HandlerFunc(s.listen), false))
 	mux.Handle("GET /p/{paper}/listen/{date}", s.protect(http.HandlerFunc(s.listen), false))
 	mux.Handle("POST /feedback", s.protect(http.HandlerFunc(s.feedback), false))
+	mux.Handle("POST /audio", s.protect(http.HandlerFunc(s.audioChoice), false))
 	mux.Handle("GET /push/open", s.protect(http.HandlerFunc(s.pushOpen), false))
 	mux.Handle("POST /push/subscribe", s.protect(http.HandlerFunc(s.pushSubscribe), false))
 	mux.Handle("POST /push/unsubscribe", s.protect(http.HandlerFunc(s.pushUnsubscribe), false))

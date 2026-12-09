@@ -101,6 +101,23 @@ func checkText(add func(p, r string), p, v string) {
 
 // WithEditorials returns a copy of c in which each named paper carries its
 // editorial revision; c itself, a published snapshot, is never modified.
+// WithAudioChoices returns c with each paper's audio switch replaced by its
+// reader's choice, when the install lets readers choose (server.audio.offer).
+func (c *Config) WithAudioChoices(choices map[string]bool) *Config {
+	if len(choices) == 0 || !c.Server.Audio.OfferOn() {
+		return c
+	}
+	out := *c
+	out.Papers = make([]Paper, len(c.Papers))
+	for i, p := range c.Papers {
+		if on, ok := choices[p.ID]; ok {
+			p.Audio = on
+		}
+		out.Papers[i] = p
+	}
+	return &out
+}
+
 func (c *Config) WithEditorials(edits map[string]Editorial) *Config {
 	if len(edits) == 0 {
 		return c
