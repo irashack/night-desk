@@ -369,7 +369,7 @@ says so, because seeking changes the sample.
 
 **Night Desk ships no ratings.** It ships the ratings file format (outlet, domains,
 lean on a five-point scale, optional factuality, and a required source with name,
-URL, licence and attribution) and an importer, `nightdesk ratings import`, that
+URL, license and attribution) and an importer, `nightdesk ratings import`, that
 turns a CSV into that file. The operator supplies ratings from a source they are
 licensed to use; the attribution is shown wherever a rating appears, and each
 edition keeps the ratings it used. [AllSides](https://www.allsides.com/media-bias/media-bias-ratings)
@@ -449,7 +449,7 @@ decoding and scaling), `golang.org/x/net` (HTML tokenization), one YAML parser,
 `mmcdole/gofeed` (RSS, Atom and JSON feeds), `codeberg.org/readeck/go-readability/v2`
 (article extraction), the official MCP Go SDK (the stdio transport and protocol),
 OpenTelemetry Go (model-call traces) and Anthropic's Go SDK (the Claude provider,
-used only by the worker). A new module needs a reason of the same kind; licences
+used only by the worker). A new module needs a reason of the same kind; licenses
 are in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 **Alternatives considered.** Python (FastAPI, pydantic, authlib, Pillow): a heavier
