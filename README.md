@@ -176,6 +176,17 @@ binary.
 
 Administrative commands default to `nightdesk.yaml` and accept `--config <file>`.
 
+## How it's made
+
+Night Desk is written by AI coding agents (Anthropic's Claude, through Claude
+Code) under its maintainer's direction. The maintainer decides what Night Desk
+does and how it reads; the agents write the code, the tests and these docs,
+and review each other's changes. Nothing merges until
+CI passes: `go vet`, gofmt, the Go tests, the generated-contract check, the web
+service worker's tests, and the Hermes integration and conformance tests
+against a built `nightdesk`. Bug reports and pull requests are read and
+answered the same way.
+
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome; see
