@@ -1,0 +1,63 @@
+# Database migrations are numbered (internal/store/migrations/NNN_*.sql) and
+# applied in name order. Two branches that each take the next free number
+# would both pass their own tests and merge, leaving two migrations with one
+# number, or one that sorts before a migration a server has already applied.
+# This check fails a pull request whose new migration's number or name is
+# already taken on the branch it merges into, or is lower than the newest
+# migration there; the fix is to rebase and take the next free number
+# (CONTRIBUTING.md, "Pull requests").
+#
+# A pull request's check compares it with the target as it was when it ran.
+# After a push to main that adds a migration, the stale job re-checks every
+# open pull request against the new tip and marks the ones that now collide
+# with a failing "migrations / stale" status and a comment.
+name: migrations
+
+on:
+  push:
+    branches: [main]
+    paths: ['internal/store/migrations/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DIRS: internal/store/migrations
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Compare the migrations with the target branch
+        env:
+          TARGET: ${{ github.base_ref }}
+        run: |
+          # The target's tip now, not the base the pull request was opened on.
+          git fetch -q --depth 1 origin "refs/heads/$TARGET:refs/remotes/origin/$TARGET"
+          python3 .github/scripts/check-migrations.py --target "origin/$TARGET" --head HEAD $DIRS
+
+  stale:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+      - name: Re-check open pull requests against the new tip
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MIGRATIONS_CONTEXT: migrations / stale
+        run: python3 .github/scripts/migrations-stale-prs.py main $DIRS

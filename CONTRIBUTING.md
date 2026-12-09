@@ -43,6 +43,13 @@ CI checks that both are up to date.
   migrations need extra care: editions in schema v1 and v2 are accepted
   permanently, and migrations only move forward (see
   [docs/upgrading.md](docs/upgrading.md)).
+- A new database migration (`internal/store/migrations`) takes the next free
+  number after the newest one on `main`, with a name no other migration uses.
+  If another pull request takes that number first, rebase and take the next
+  free number. The `migrations` check fails a pull request whose migration
+  number or name is already taken on `main`, or is lower than the newest
+  migration there. Migrations run in name order, so a timestamp would still
+  have to be newer than every migration already merged; numbers stay.
 - New third-party Go modules need a stated reason.
 
 By contributing you agree that your contribution is licensed under the
