@@ -153,7 +153,9 @@ unique-local and 100.64.0.0/10 addresses are refused, and every redirect is
 checked again. Exact `host:port` exceptions (`gather.allow_private`) serve local
 feed services and local webhook receivers; images and push get none. An
 exception covers only requests for that destination that come from the
-operator's configuration or from the same destination: a public feed's item, a
+operator's configuration or from the same destination; an agent's paper edit
+that names a feed on an excepted destination is refused unless the operator
+declared that exact feed for the paper: a public feed's item, a
 public page's AMP link and a public redirect never reach it. Image fetches are HTTPS-only with timeouts and a 5 MB cap; push sends follow
 no redirects. The server's own outbound traffic is short and listed: image
 retention at publish, OIDC discovery, weather, webhook delivery, web push and,

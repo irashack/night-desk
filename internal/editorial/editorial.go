@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/url"
 	"strings"
 	"sync"
 
@@ -67,6 +69,9 @@ func Open(ctx context.Context, st *store.Store, base func() *config.Config, log 
 		s := state{revision: r.Revision}
 		if r.Body != nil {
 			e, problems := Decode(r.Body)
+			if len(problems) == 0 {
+				problems = privateProblems(base(), paper, e)
+			}
 			if len(problems) == 0 {
 				s.editorial = &e
 			} else {
@@ -175,6 +180,9 @@ func (d *Desk) Save(ctx context.Context, scope auth.PaperScope, e config.Editori
 	if problems := e.Problems(); len(problems) > 0 {
 		return 0, problems, nil
 	}
+	if problems := privateProblems(d.base(), scope.PaperID(), e); len(problems) > 0 {
+		return 0, problems, nil
+	}
 	body, err := json.Marshal(e)
 	if err != nil {
 		return 0, nil, err
@@ -201,6 +209,9 @@ func (d *Desk) Restore(ctx context.Context, scope auth.PaperScope, revision, exp
 		return d.save(ctx, scope, expected, nil, nil)
 	}
 	e, problems := Decode(r.Body)
+	if len(problems) == 0 {
+		problems = privateProblems(d.base(), scope.PaperID(), e)
+	}
 	if len(problems) > 0 {
 		return 0, fmt.Errorf("revision %d no longer validates: %s", revision, strings.Join(problems, "; "))
 	}
@@ -234,4 +245,55 @@ func (d *Desk) save(ctx context.Context, scope auth.PaperScope, expected int64, 
 // Revisions lists a paper's kept revisions, newest first.
 func (d *Desk) Revisions(ctx context.Context, scope auth.PaperScope, limit int) ([]store.EditorialRevision, error) {
 	return d.store.EditorialRevisions(ctx, scope, limit)
+}
+
+// privateProblems lists e's section feeds that would reach one of the
+// operator's private-address exceptions (gather.allow_private) although the
+// operator did not declare that feed for this paper. The exceptions are meant
+// for the operator's own feeds (docs/design.md), and an agent's edit must not
+// aim them at another path on the service or at a service allowed for another
+// paper.
+func privateProblems(base *config.Config, paper string, e config.Editorial) []string {
+	if base == nil || len(base.Gather.AllowPrivate) == 0 {
+		return nil
+	}
+	declared := map[string]bool{}
+	if p, ok := base.Paper(paper); ok {
+		for _, s := range p.Sources {
+			declared[s.Feed] = true
+		}
+		for _, section := range p.Sections {
+			for _, s := range section.Sources {
+				declared[s.Feed] = true
+			}
+		}
+	}
+	var out []string
+	for i, section := range e.Sections {
+		for j, s := range section.Sources {
+			if s.Feed != "" && !declared[s.Feed] && reachesPrivate(s.Feed, base.Gather.AllowPrivate) {
+				out = append(out, fmt.Sprintf("sections[%d].sources[%d].feed: reaches a private address the operator allows only for the feeds it declares", i, j))
+			}
+		}
+	}
+	return out
+}
+
+// reachesPrivate reports whether feed's host:port (with the scheme's default
+// port) is one of the allow_private entries, as fetch.Allow matches them.
+func reachesPrivate(feed string, allow []string) bool {
+	u, err := url.Parse(feed)
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[strings.ToLower(u.Scheme)]
+	}
+	for _, entry := range allow {
+		if h, p, err := net.SplitHostPort(entry); err == nil && strings.EqualFold(h, u.Hostname()) && p == port {
+			return true
+		}
+	}
+	return false
 }
