@@ -218,3 +218,31 @@ func TestPaperEditsRefuseTrailingData(t *testing.T) {
 		t.Fatalf("a refused edit changed the paper: %+v", p)
 	}
 }
+
+// TestPaperEditsCannotReachPrivateExceptions: gather.allow_private lets the
+// gathering worker reach a private service for the operator's own feeds. An
+// agent's edit must not aim that exception at another path on the service, or
+// at a service the operator allowed for another paper.
+func TestPaperEditsCannotReachPrivateExceptions(t *testing.T) {
+	a, _ := setupEditorial(t)
+	a.config.Gather.AllowPrivate = []string{"miniflux.internal:8080", "rss.internal:443"}
+	a.config.Papers[0].Sections = []config.Section{{Key: "news", Title: "News",
+		Sources: []config.Source{{Feed: "http://miniflux.internal:8080/v1/feeds/3/entries.rss"}}}}
+	for _, feed := range []string{
+		"http://miniflux.internal:8080/v1/export",
+		"http://MINIFLUX.internal:8080/v1/feeds/3/entries.rss?x=1",
+		"https://rss.internal/feed.xml",
+	} {
+		body := `{"sections":[{"key":"x","title":"X","sources":[{"feed":"` + feed + `"}]}]}`
+		p := a.paper(t, "PATCH", "/api/v1/paper", body, 422)
+		if len(p.Errors) == 0 || p.Errors[0].Path != "sections[0].sources[0].feed" {
+			t.Errorf("%s: %+v", feed, p.Errors)
+		}
+	}
+	if p := a.paper(t, "GET", "/api/v1/paper", "", 200); p.Revision != 0 {
+		t.Fatalf("a rejected edit saved revision %d", p.Revision)
+	}
+	// The operator's own feed may be kept, moved to another section, or joined by public ones.
+	a.paper(t, "PATCH", "/api/v1/paper", `{"sections":[{"key":"x","title":"X","sources":[`+
+		`{"feed":"http://miniflux.internal:8080/v1/feeds/3/entries.rss"},{"feed":"https://example.com/feed"}]}]}`, 200)
+}

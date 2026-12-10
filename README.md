@@ -64,10 +64,11 @@ OpenAI-compatible API, or Claude).
   plays in the reader and the native app. Off by default, on per paper.
 - **Coverage lean, if you want it.** Sections can show which side of the spectrum
   covered a story and flag blindspots, from a ratings file you provide.
-- **Built to be safe to run.** One Go binary and SQLite. Fetching and model calls
-  run in a separate, unprivileged worker that never opens the database. Keys are
-  paper-scoped with explicit capabilities, and private network addresses are
-  refused.
+- **Built to be safe to run.** One Go binary and SQLite. Feed and article
+  fetching and model calls run in a separate, unprivileged worker that never
+  opens the database; the server's own outbound calls (images, webhooks, push,
+  sign-in, weather, speech) are short and guarded. Keys are paper-scoped with
+  explicit capabilities, and private network addresses are refused.
 - **Sign-in your way.** Local accounts with passwords, passkeys and invite links
   (the default, no identity provider needed), your OIDC provider, a trusted
   reverse proxy such as Authelia or oauth2-proxy, or no sign-in at all for one
@@ -182,8 +183,8 @@ Night Desk is written by AI coding agents (Anthropic's Claude, through Claude
 Code) under its maintainer's direction. The maintainer decides what Night Desk
 does and how it reads; the agents write the code, the tests and these docs,
 and review each other's changes. Nothing merges until
-CI passes: `go vet`, gofmt, the Go tests, the generated-contract check, the web
-service worker's tests, and the Hermes integration and conformance tests
+CI passes: `go vet`, gofmt, the Go tests, the generated-contract check, the migration-number check, the
+web service worker's tests, and the Hermes integration and conformance tests
 against a built `nightdesk`. Bug reports and pull requests are read and
 answered the same way.
 
