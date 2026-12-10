@@ -762,3 +762,52 @@ func TestWeatherUnits(t *testing.T) {
 		}
 	}
 }
+
+// On https the session cookie carries the __Host- prefix (Secure, Path=/, no
+// Domain), so a sibling subdomain cannot plant a session; a cookie under the
+// old name is expired and no longer signs anyone in.
+func TestSessionCookieHostPrefix(t *testing.T) {
+	f := setup(t)
+	r := f.signIn(t, "")
+	r.Body.Close()
+	_, token := f.session(t)
+	f.cfg.Server.PublicBaseURL = "https://paper.test"
+	if got := f.s.sessionCookie(); got != "__Host-nd_session" {
+		t.Fatalf("session cookie on https = %q", got)
+	}
+	serve := func(cookies ...*http.Cookie) *http.Response {
+		req := httptest.NewRequest("GET", "https://paper.test/", nil)
+		for _, c := range cookies {
+			req.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		f.s.Handler().ServeHTTP(w, req)
+		return w.Result()
+	}
+	res := serve(&http.Cookie{Name: "__Host-nd_session", Value: token}, &http.Cookie{Name: "nd_session", Value: "stale"})
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("signed-in request: %d", res.StatusCode)
+	}
+	var session, legacy *http.Cookie
+	for _, c := range res.Cookies() {
+		switch c.Name {
+		case "__Host-nd_session":
+			session = c
+		case "nd_session":
+			legacy = c
+		}
+	}
+	if session == nil || session.Value != token || !session.Secure || session.Path != "/" || session.Domain != "" || !session.HttpOnly {
+		t.Fatalf("session cookie: %+v", session)
+	}
+	if legacy == nil || legacy.MaxAge >= 0 || legacy.Path != "/" {
+		t.Fatalf("old session cookie not expired: %+v", legacy)
+	}
+	if res = serve(&http.Cookie{Name: "nd_session", Value: token}); res.StatusCode == http.StatusOK {
+		t.Fatal("the old cookie name still signs in on https")
+	}
+	f.cfg.Server.PublicBaseURL = "http://localhost:9999"
+	if got := f.s.sessionCookie(); got != "nd_session" {
+		t.Fatalf("session cookie on plain localhost = %q", got)
+	}
+}

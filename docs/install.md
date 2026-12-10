@@ -138,7 +138,10 @@ Validate, then start:
 exact paths and rules on failure. It creates no database, contacts no provider,
 and does not test client-secret readability or OIDC discovery; `serve` checks
 those at startup. Point your HTTPS proxy at port 8080; `/healthz` is the health
-endpoint. Keep `/data` on persistent storage across restarts.
+endpoint. Night Desk does not send `Strict-Transport-Security` itself, because
+only the proxy knows the site is served over HTTPS: have the proxy add it (for
+example `Strict-Transport-Security: max-age=31536000`) and redirect plain HTTP
+to HTTPS. Keep `/data` on persistent storage across restarts.
 
 Open the public URL. With `local` sign-in it asks for the setup code that `serve`
 printed when it started:
@@ -386,7 +389,8 @@ is shown wherever a rating appears. AllSides is one possible source, only under
 ## Operator quality page
 
 The read-only `/operator` page is off by default. To enable it, provision a
-separate random operator key in your secret manager and put its SHA-256 hex digest
+separate random operator key (at least 128 bits, for example
+`openssl rand -base64 32`) in your secret manager and put its SHA-256 hex digest
 (64 hex characters, with an optional trailing newline) in a private file. Configure:
 
 ```yaml
@@ -401,7 +405,9 @@ startup. Open `/operator` over HTTPS and use HTTP Basic username `operator` with
 the key as the password. Automation can instead use `Authorization: Bearer` with
 the same key. Keep credentials out of URLs, command arguments and logs. The key
 confers no reader session or agent API capabilities; reader and agent credentials
-do not open this page.
+do not open this page. Night Desk does not rate-limit attempts at the operator
+key, so its strength is what keeps guesses out: never use a password a person
+chose.
 
 The page and `nightdesk quality --days N [--json]` share operational aggregates:
 published editions, unreviewed and held editions, send-back actions, warnings by

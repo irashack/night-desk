@@ -135,7 +135,7 @@ func (s *Server) ambientSession(w http.ResponseWriter, r *http.Request, cfg *con
 	known := s.ambient[key]
 	s.mu.Unlock()
 	if usable(known) {
-		s.cookie(w, "nd_session", known, int(s.lifetime().Seconds()))
+		s.cookie(w, s.sessionCookie(), known, int(s.lifetime().Seconds()))
 		return known, true
 	}
 	token, err := s.startSession(w, r, issuer, subject, groups, checked)

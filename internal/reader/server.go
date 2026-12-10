@@ -343,10 +343,10 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		s.signInFailed(w, http.StatusInternalServerError, "Night Desk could not save your sign-in.")
 		return
 	}
-	if old, e := r.Cookie("nd_session"); e == nil {
+	if old, e := r.Cookie(s.sessionCookie()); e == nil {
 		_ = s.Store.DeleteSession(r.Context(), sha256.Sum256([]byte(old.Value)))
 	}
-	s.cookie(w, "nd_session", key, int(s.lifetime().Seconds()))
+	s.cookie(w, s.sessionCookie(), key, int(s.lifetime().Seconds()))
 	next := "/"
 	if tx.next != "" {
 		next = tx.next
@@ -437,8 +437,13 @@ func (s *Server) protect(next http.Handler, unmappedOK bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cfg := s.Config()
 		token := ""
-		if c, err := r.Cookie("nd_session"); err == nil {
+		if c, err := r.Cookie(s.sessionCookie()); err == nil {
 			token = c.Value
+		}
+		if s.sessionCookie() != legacySessionCookie {
+			if _, err := r.Cookie(legacySessionCookie); err == nil {
+				s.cookie(w, legacySessionCookie, "", -1)
+			}
 		}
 		switch cfg.AuthMode() {
 		case config.AuthProxy, config.AuthNone:
@@ -453,7 +458,7 @@ func (s *Server) protect(next http.Handler, unmappedOK bool) http.Handler {
 		}
 		scope, err := auth.AuthenticateReader(r.Context(), s.Store, cfg, token, s.now(), s.lifetime())
 		if err == auth.ErrUnauthorized {
-			s.cookie(w, "nd_session", "", -1)
+			s.cookie(w, s.sessionCookie(), "", -1)
 			s.unauthorized(w, r)
 			return
 		}
@@ -461,7 +466,7 @@ func (s *Server) protect(next http.Handler, unmappedOK bool) http.Handler {
 			http.Error(w, "Reader unavailable", 500)
 			return
 		}
-		s.cookie(w, "nd_session", token, int(s.lifetime().Seconds()))
+		s.cookie(w, s.sessionCookie(), token, int(s.lifetime().Seconds()))
 		if err == auth.ErrUnmapped && !unmappedOK {
 			if r.URL.Path == "/" {
 				v := authView{Page: "nopaper", Title: "No paper for you yet"}
@@ -583,7 +588,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Sign-out failed", 500)
 		return
 	}
-	s.cookie(w, "nd_session", "", -1)
+	s.cookie(w, s.sessionCookie(), "", -1)
 	w.Header().Set("Clear-Site-Data", "\"cache\", \"storage\"")
 	s.render(w, "message", view{Message: "You are signed out", Logout: true})
 }
