@@ -74,6 +74,20 @@ func (s *Server) formCookie() string {
 	return "nd_form"
 }
 
+// sessionCookie names the session cookie: on https with the __Host- prefix,
+// so a sibling subdomain cannot plant its own session (login CSRF). Plain
+// http on localhost keeps the bare name, which browsers accept without Secure.
+func (s *Server) sessionCookie() string {
+	if s.secure() {
+		return "__Host-nd_session"
+	}
+	return legacySessionCookie
+}
+
+// legacySessionCookie is the session cookie's name before the __Host- prefix;
+// protect expires it on https so old sessions leave no stale cookie behind.
+const legacySessionCookie = "nd_session"
+
 // formToken returns the double-submit token, setting a new one when the
 // request has none.
 func (s *Server) formToken(w http.ResponseWriter, r *http.Request) string {
@@ -156,10 +170,10 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, issuer, su
 	if err := s.Store.InsertSession(r.Context(), session); err != nil {
 		return "", err
 	}
-	if old, e := r.Cookie("nd_session"); e == nil {
+	if old, e := r.Cookie(s.sessionCookie()); e == nil {
 		_ = s.Store.DeleteSession(r.Context(), sha256.Sum256([]byte(old.Value)))
 	}
-	s.cookie(w, "nd_session", key, int(s.lifetime().Seconds()))
+	s.cookie(w, s.sessionCookie(), key, int(s.lifetime().Seconds()))
 	return key, nil
 }
 
@@ -173,10 +187,10 @@ func (s *Server) startLocalSession(w http.ResponseWriter, r *http.Request, usern
 	if err := s.Store.InsertLocalSession(r.Context(), session, verifiedHash, use); err != nil {
 		return err
 	}
-	if old, e := r.Cookie("nd_session"); e == nil {
+	if old, e := r.Cookie(s.sessionCookie()); e == nil {
 		_ = s.Store.DeleteSession(r.Context(), sha256.Sum256([]byte(old.Value)))
 	}
-	s.cookie(w, "nd_session", key, int(s.lifetime().Seconds()))
+	s.cookie(w, s.sessionCookie(), key, int(s.lifetime().Seconds()))
 	return nil
 }
 
