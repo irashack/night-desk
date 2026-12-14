@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -317,10 +318,24 @@ const (
 	maxDraftItemBytes       = 2048
 	minDraftItemBytes       = 256
 	maxDraftPagesPerSection = 10
+	// draftFreshness bounds how far back the candidate reader pages once a
+	// section has enough stories: older pages hold only older stories.
+	draftFreshness = 48 * time.Hour
 )
 
-// draftCandidates reads newest-first pages independently for each section. The
-// selection has hard count bounds and model input also has UTF-8 byte bounds.
+// storyTime is when a story was published, or when it was fetched if its feed
+// gave no date or a date after the fetch.
+func storyTime(c candidate.Candidate) time.Time {
+	if c.PublishedAt != nil && !c.PublishedAt.IsZero() && c.PublishedAt.Before(c.FetchedAt) {
+		return *c.PublishedAt
+	}
+	return c.FetchedAt
+}
+
+// draftCandidates reads pages independently for each section and offers the
+// most recently published stories first, so an old story re-fetched today
+// cannot lead the paper. The selection has hard count bounds and model input
+// also has UTF-8 byte bounds.
 // Feeds-only drafting uses the stored text to keep excerpt boundaries intact.
 func (w *Worker) draftCandidates(ctx context.Context, p config.Paper, feedsOnly bool) ([]drafting.Candidate, error) {
 	out := []drafting.Candidate{}
@@ -351,7 +366,11 @@ func (w *Worker) draftCandidates(ctx context.Context, p config.Paper, feedsOnly 
 				}
 			}
 		}
-		count, used := 0, 0
+		// Pages come newest-fetched first, but a feed can deliver an old story
+		// today. Read every page that can still hold a fresh story, rank by
+		// publication time, and only then apply the count and byte limits.
+		pool := []candidate.Candidate{}
+		fresh := w.now().Add(-draftFreshness)
 		cursor := ""
 		seen := map[string]bool{}
 		for page := 0; page < maxDraftPagesPerSection; page++ {
@@ -359,46 +378,56 @@ func (w *Worker) draftCandidates(ctx context.Context, p config.Paper, feedsOnly 
 			if cursor != "" {
 				path += "&cursor=" + url.QueryEscape(cursor)
 			}
-			var pool struct {
+			var list struct {
 				Candidates []candidate.Candidate `json:"candidates"`
 				Next       string                `json:"next_cursor"`
 			}
-			if err := w.request(ctx, "GET", path, nil, &pool); err != nil {
+			if err := w.request(ctx, "GET", path, nil, &list); err != nil {
 				return nil, err
 			}
-			for _, c := range pool.Candidates {
-				if c.State != "ok" || c.Repeat || c.Section != section.Key || !strings.HasPrefix(c.CanonicalURL, "https://") {
+			older := false
+			for _, c := range list.Candidates {
+				// Nothing fetched before the window can have been published inside it.
+				older = older || c.FetchedAt.Before(fresh)
+				if c.State != "ok" || c.Repeat || c.Section != section.Key || !strings.HasPrefix(c.CanonicalURL, "https://") || c.Text == "" {
 					continue
 				}
-				text := c.Text
-				if !feedsOnly {
-					text = capText(text, min(itemBytes, sectionBytes-used, maxDraftTextBytes-totalBytes))
-				}
-				if text == "" {
-					continue
-				}
-				d := drafting.Candidate{ID: strconv.FormatInt(c.ID, 10), Section: c.Section, URL: c.CanonicalURL, Outlet: c.Outlet, Title: c.Title, Text: text, Byline: strings.Join(c.Byline, ", "), Aliases: c.Aliases, Sections: others}
-				if c.WireGroup != nil {
-					d.WireGroup = *c.WireGroup
-				}
-				out = append(out, d)
-				if !feedsOnly {
-					used += len(text)
-					totalBytes += len(text)
-				}
-				count++
-				if count >= sectionCount || used >= sectionBytes || len(out) >= maxDraftCandidates || totalBytes >= maxDraftTextBytes {
-					break
-				}
+				pool = append(pool, c)
 			}
-			if count >= sectionCount || used >= sectionBytes || len(out) >= maxDraftCandidates || totalBytes >= maxDraftTextBytes || pool.Next == "" {
+			if list.Next == "" || (older && len(pool) >= sectionCount) {
 				break
 			}
-			if seen[pool.Next] {
+			if seen[list.Next] {
 				return nil, errors.New("candidate cursor did not advance")
 			}
-			seen[pool.Next] = true
-			cursor = pool.Next
+			seen[list.Next] = true
+			cursor = list.Next
+		}
+		slices.SortStableFunc(pool, func(a, b candidate.Candidate) int {
+			return storyTime(b).Compare(storyTime(a))
+		})
+		count, used := 0, 0
+		for _, c := range pool {
+			text := c.Text
+			if !feedsOnly {
+				text = capText(text, min(itemBytes, sectionBytes-used, maxDraftTextBytes-totalBytes))
+			}
+			if text == "" {
+				continue
+			}
+			d := drafting.Candidate{ID: strconv.FormatInt(c.ID, 10), Section: c.Section, URL: c.CanonicalURL, Outlet: c.Outlet, Title: c.Title, Text: text, Byline: strings.Join(c.Byline, ", "), Aliases: c.Aliases, Sections: others}
+			if c.WireGroup != nil {
+				d.WireGroup = *c.WireGroup
+			}
+			out = append(out, d)
+			if !feedsOnly {
+				used += len(text)
+				totalBytes += len(text)
+			}
+			count++
+			if count >= sectionCount || used >= sectionBytes || len(out) >= maxDraftCandidates || totalBytes >= maxDraftTextBytes {
+				break
+			}
 		}
 		if len(out) >= maxDraftCandidates || totalBytes >= maxDraftTextBytes {
 			break

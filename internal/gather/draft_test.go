@@ -16,6 +16,7 @@ import (
 
 	"github.com/irashack/night-desk/internal/candidate"
 	"github.com/irashack/night-desk/internal/config"
+	"github.com/irashack/night-desk/internal/drafting"
 	"github.com/irashack/night-desk/internal/edition"
 	"github.com/irashack/night-desk/internal/model"
 	"github.com/irashack/night-desk/internal/store"
@@ -606,5 +607,62 @@ func TestWorkerLateClaimWithEmptyPool(t *testing.T) {
 				t.Fatal(outcomes)
 			}
 		})
+	}
+}
+
+// A feed can deliver an old story today. Ten stories published on successive
+// days and fetched newest-first must still lead with the newest publication,
+// even when the older stories fill the first page.
+func TestDraftCandidatesLeadWithNewestPublication(t *testing.T) {
+	now := time.Date(2026, 12, 14, 5, 0, 0, 0, time.UTC)
+	p := config.Paper{Sections: []config.Section{{Key: "news", Title: "News"}}}
+	all := []candidate.Candidate{}
+	for i := 0; i < 20; i++ {
+		// The story fetched most recently was published longest ago; one has
+		// no date and falls back to its fetch time; one claims a future date.
+		fetched := now.Add(-time.Duration(i) * time.Hour)
+		published := now.AddDate(0, 0, -20+i)
+		c := candidate.Candidate{ID: int64(100 - i), Section: "news", State: "ok", CanonicalURL: fmt.Sprintf("https://example.com/%d", i), Outlet: "Example", Title: fmt.Sprintf("Story %d", i), Text: "A complete sentence of article text. Another one follows here.", FetchedAt: fetched, PublishedAt: &published}
+		switch i {
+		case 3:
+			c.PublishedAt = nil
+		case 4:
+			future := now.AddDate(0, 0, 3)
+			c.PublishedAt = &future
+		}
+		all = append(all, c)
+	}
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := 0
+		if r.URL.Query().Get("cursor") == "page-two" {
+			start = 10
+		}
+		next := ""
+		if start == 0 {
+			next = "page-two"
+		}
+		json.NewEncoder(w).Encode(map[string]any{"candidates": all[start : start+10], "next_cursor": next})
+	}))
+	defer api.Close()
+	worker, _ := New(api.URL, "key", nil)
+	worker.now = func() time.Time { return now }
+	selected, err := worker.draftCandidates(context.Background(), p, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, c := range selected {
+		got = append(got, c.Title)
+	}
+	// Story 3 (no date) sorts at its fetch time, three hours ago; story 4's
+	// future date counts as its fetch time, four hours ago. Then by publication.
+	want := []string{"Story 3", "Story 4", "Story 19", "Story 18", "Story 17", "Story 16", "Story 15", "Story 14"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("order %v, want %v", got, want)
+	}
+	paper := drafting.Paper{Sections: []drafting.Section{{Key: "news", Title: "News", Required: true}}}
+	e, _, err := drafting.FeedsOnly(paper, selected)
+	if err != nil || e.Lead == "" || e.Sections[0].Items[0].Title != "Story 3" {
+		t.Fatal(e.Lead, err)
 	}
 }
