@@ -220,7 +220,7 @@ func (s *Store) RunSnapshotText(ctx context.Context, paper, link string) (string
 func (s *Store) candidateText(ctx context.Context, paper, link string) (string, bool, error) {
 	var text, state string
 	err := s.db.QueryRowContext(ctx, `SELECT text,state FROM candidates
-	 WHERE paper_id=? AND (canonical_url=? OR EXISTS (SELECT 1 FROM json_each(candidates.aliases) WHERE value=?))
+	 WHERE paper_id=? AND (canonical_url=? OR id IN (SELECT candidate_id FROM candidate_aliases WHERE paper_id=candidates.paper_id AND url=?))
 	 ORDER BY (state='ok') DESC,(canonical_url=?) DESC,id LIMIT 1`, paper, link, link, link).Scan(&text, &state)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, ErrNoSnapshot
@@ -424,7 +424,7 @@ func (s *Store) ReadableSnapshot(ctx context.Context, scope auth.PaperScope, lin
 	var snap StorySnapshot
 	var fetched string
 	err = s.db.QueryRowContext(ctx, `SELECT text,fetched_at FROM candidates
-	 WHERE paper_id=? AND state='ok' AND (canonical_url=? OR EXISTS (SELECT 1 FROM json_each(candidates.aliases) WHERE value=?))
+	 WHERE paper_id=? AND state='ok' AND (canonical_url=? OR id IN (SELECT candidate_id FROM candidate_aliases WHERE paper_id=candidates.paper_id AND url=?))
 	 ORDER BY (canonical_url=?) DESC,id LIMIT 1`, paper, link, link, link).Scan(&snap.Text, &fetched)
 	if errors.Is(err, sql.ErrNoRows) {
 		return StorySnapshot{}, false, nil
@@ -438,8 +438,16 @@ func (s *Store) ReadableSnapshot(ctx context.Context, scope auth.PaperScope, lin
 	return snap, true, nil
 }
 
+// readableLinksQuery takes a JSON array of links and a paper ID. Each link is
+// looked up through the paper's canonical URL and alias indexes.
+const readableLinksQuery = `SELECT l.value FROM json_each(?1) l
+ WHERE EXISTS (SELECT 1 FROM candidates c WHERE c.paper_id=?2 AND c.canonical_url=l.value AND c.state='ok')
+    OR EXISTS (SELECT 1 FROM candidate_aliases a JOIN candidates c ON c.id=a.candidate_id
+               WHERE a.paper_id=?2 AND a.url=l.value AND c.state='ok')`
+
 // ReadableLinks reports which of links have an available snapshot, by
-// canonical URL or alias, in one pass over the paper's pool.
+// canonical URL or alias, with indexed lookups whose cost does not grow
+// with the paper's pool.
 func (s *Store) ReadableLinks(ctx context.Context, scope auth.PaperScope, links []string) (map[string]bool, error) {
 	paper, err := scopeID(scope)
 	if err != nil {
@@ -453,8 +461,7 @@ func (s *Store) ReadableLinks(ctx context.Context, scope auth.PaperScope, links 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT l.value FROM json_each(?) l WHERE EXISTS (SELECT 1 FROM candidates c
-	 WHERE c.paper_id=? AND c.state='ok' AND (c.canonical_url=l.value OR EXISTS (SELECT 1 FROM json_each(c.aliases) a WHERE a.value=l.value)))`, string(list), paper)
+	rows, err := s.db.QueryContext(ctx, readableLinksQuery, string(list), paper)
 	if err != nil {
 		return nil, err
 	}
