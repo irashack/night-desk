@@ -53,8 +53,8 @@ func TestProvenanceFromWarnings(t *testing.T) {
 			t.Fatalf("note %d = %q, want %q", i, v.Notes[i], want[i])
 		}
 	}
-	// No stored copy of the only source: no warning, no line.
-	if v := got["unchecked"]; v != nil {
+	// No stored copy of the only source: a plain "Not checked", no flag.
+	if v := got["unchecked"]; v == nil || v.Status != "unchecked" || v.Summary != "Not checked" || len(v.Notes) != 0 || v.Compared != 0 || v.Cited != 1 {
 		t.Fatalf("unchecked: %+v", v)
 	}
 	if v := got["partial"]; v.Status != "checked" || v.Summary != "Checked against Herald and C" || len(v.Notes) != 0 {
@@ -65,6 +65,35 @@ func TestProvenanceFromWarnings(t *testing.T) {
 	}
 	if v := got["many"]; v.Summary != "Checked against Wire and 2 other sources" {
 		t.Fatalf("many: %+v", v)
+	}
+}
+
+func TestSourceChecksLine(t *testing.T) {
+	var c sourceChecks
+	for _, v := range []*provenanceView{
+		nil, // a story citing no page is not counted
+		{Status: "checked"},
+		{Status: "notes", Notes: []string{"a", "b"}},
+		{Status: "unchecked"},
+		{Status: "unchecked"},
+	} {
+		c.add(v)
+	}
+	if c != (sourceChecks{Stories: 4, Compared: 2, Notes: 2, Unchecked: 2}) {
+		t.Fatalf("counts: %+v", c)
+	}
+	for _, tc := range []struct {
+		c    sourceChecks
+		want string
+	}{
+		{c, "2 of 4 stories compared; 2 details to double-check; 2 not checked"},
+		{sourceChecks{Stories: 15, Compared: 15}, "15 of 15 stories compared"},
+		{sourceChecks{Stories: 1, Compared: 1, Notes: 1}, "1 of 1 story compared; 1 detail to double-check"},
+		{sourceChecks{Stories: 3, Unchecked: 3}, "0 of 3 stories compared; 3 not checked"},
+	} {
+		if got := tc.c.Line(); got != tc.want {
+			t.Errorf("%+v: %q, want %q", tc.c, got, tc.want)
+		}
 	}
 }
 
@@ -92,17 +121,24 @@ func TestProvenanceOnPages(t *testing.T) {
 	html := body(t, f.get(t, "/e/"+date))
 	for _, want := range []string{
 		`<details class="pv notes"><summary>1 detail to double-check</summary><ul><li>The figure “1,200” in the summary is not in the source.</li>`,
-		`<p class="pv-at">Checked against sources `,
+		// The header counts what was compared instead of claiming every story was.
+		`<p class="pv-at">Source check, `,
+		`: 1 of 2 stories compared; 1 detail to double-check; 1 not checked</p>`,
+		// A story with no stored copy of its page says so, without the "!" flag.
+		`<p class="pv unchecked">Not checked</p>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("edition lacks %q", want)
 		}
 	}
-	// A story with no stored copy of its page shows no warning.
-	for _, gone := range []string{"Not checked", "kept no copy of that page", "pv unchecked"} {
+	for _, gone := range []string{"Checked against sources", "Not checked against", "pv notes\"><summary>Not checked"} {
 		if strings.Contains(html, gone) {
-			t.Fatalf("edition still shows %q", gone)
+			t.Fatalf("edition shows %q", gone)
 		}
+	}
+	html = body(t, f.get(t, "/read/"+date+"/faith-a"))
+	if !strings.Contains(html, `<details class="pv unchecked"><summary>Not checked</summary><p>When this edition went out, Night Desk had no copy of the page this story cites`) {
+		t.Fatal("reading view lacks the unchecked explanation")
 	}
 	html = body(t, f.get(t, "/read/"+date+"/story-a"))
 	if !strings.Contains(html, `<details class="pv notes"><summary>1 detail to double-check</summary><p>When this edition went out, `) || !strings.Contains(html, "1,200") {
@@ -112,7 +148,7 @@ func TestProvenanceOnPages(t *testing.T) {
 	if err := f.db.PublishWithDiagnostics(t.Context(), f.a, date, ed, nil, store.PublishDiagnostics{Path: "put", SourceChecks: []store.SourceCheckCount{{Status: "passed", Rule: "source text", Count: 1}}}); err != nil {
 		t.Fatal(err)
 	}
-	if html := body(t, f.get(t, "/e/"+date)); strings.Contains(html, "1,200") || !strings.Contains(html, `<p class="pv">Checked against `) {
+	if html := body(t, f.get(t, "/e/"+date)); strings.Contains(html, "1,200") || !strings.Contains(html, `<p class="pv checked">Checked against `) || !strings.Contains(html, ": 2 of 2 stories compared</p>") {
 		t.Fatal("stale source-check record shown")
 	}
 }

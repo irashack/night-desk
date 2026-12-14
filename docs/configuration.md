@@ -574,15 +574,18 @@ and the view says it has no copy; the server never fetches a page for it. Stored
 text lasts as long as the paper's `retention_days`.
 
 Each story says where its claims were checked. The paper's header gives the time
-the edition's source checks ran (in the paper's `timezone`), and a story whose
+the edition's source checks ran (in the paper's `timezone`) and how far they
+reached: "12 of 15 stories compared; 2 details to double-check; 3 not checked".
+A story whose
 cited pages Night Desk had stored text for carries one line from those checks:
 "Checked against Wire" (or "Wire and Herald", "Wire and 2 other sources",
 naming only the outlets whose pages were stored) when every number and name it
 looked for was there, or "N details to double-check", flagged with "!", listing
 what was not found (a figure, a name, a former title, a line that looks cut
 off). A story with no stored copy of any cited page (never gathered, or the
-fetch failed; the usual case on a link-only paper) shows no line at all, since
-there is nothing the reader could act on. The reading view repeats the line
+fetch failed; the usual case on a link-only paper) says "Not checked", marked
+with a dash rather than the "!" flag, since there is nothing the reader could
+act on. The reading view repeats the line
 with a short explanation. The line comes from the
 record kept when the edition was last published (see
 [Editions](#editions)), so a republished edition shows its latest checks and an

@@ -18,8 +18,9 @@ import (
 // the advisory checks code ran against Night Desk's stored copy of each source
 // when the edition was published.
 type provenanceView struct {
-	// Status is checked (nothing to report) or notes (findings). Stories
-	// with no stored source page to compare get no view at all.
+	// Status is checked (nothing to report), notes (findings) or unchecked
+	// (Night Desk kept no copy of any page the story cites, so nothing was
+	// compared). Stories citing no page get no view at all.
 	Status  string
 	Summary string
 	Notes   []string
@@ -115,26 +116,71 @@ func provenanceFrom(ed *edition.Edition, warnings []store.DiagnosticProblem, at 
 			v := &provenanceView{Status: "checked", Checked: checked, Compared: len(cited), Cited: len(cited)}
 			unverified := map[string]bool{}
 			if f := byItem[[2]int{i, j}]; f != nil {
-				// Only findings reach the reader: a page Night Desk kept no
-				// copy of is the usual case (link-only papers) and nothing
-				// the reader can act on.
+				// A page Night Desk kept no copy of is the usual case on
+				// link-only papers: it lowers Compared, not the flag.
 				v.Notes = f.notes
 				unverified = f.unverified
 				v.Compared = max(len(cited)-len(f.unverified), 0)
 			}
 			switch {
+			case len(cited) == 0:
+				continue
 			case len(v.Notes) == 1:
 				v.Status, v.Summary = "notes", "1 detail to double-check"
 			case len(v.Notes) > 1:
 				v.Status, v.Summary = "notes", fmt.Sprintf("%d details to double-check", len(v.Notes))
 			case v.Compared == 0:
-				// Nothing was compared: say nothing rather than warn.
-				continue
+				// Nothing was compared. Say so plainly, without the
+				// finding's flag: the reader has nothing to act on.
+				v.Status, v.Summary = "unchecked", "Not checked"
 			default:
 				v.Summary = "Checked against " + comparedOutlets(it, unverified)
 			}
 			out[it.ID] = v
 		}
+	}
+	return out
+}
+
+// sourceChecks counts what the source checks covered across the stories an
+// edition shows, so the masthead can say how much was compared rather than
+// claim every story was.
+type sourceChecks struct {
+	// Stories cite at least one page; Compared of them had a stored copy of
+	// one to compare with and Unchecked had none. Notes counts the details
+	// to double-check across all of them.
+	Stories, Compared, Notes, Unchecked int
+}
+
+func (c *sourceChecks) add(v *provenanceView) {
+	if v == nil {
+		return
+	}
+	c.Stories++
+	if v.Status == "unchecked" {
+		c.Unchecked++
+		return
+	}
+	c.Compared++
+	c.Notes += len(v.Notes)
+}
+
+// Line is the masthead's summary: "12 of 15 stories compared; 2 details to
+// double-check; 3 not checked".
+func (c sourceChecks) Line() string {
+	noun := "stories"
+	if c.Stories == 1 {
+		noun = "story"
+	}
+	out := fmt.Sprintf("%d of %d %s compared", c.Compared, c.Stories, noun)
+	switch {
+	case c.Notes == 1:
+		out += "; 1 detail to double-check"
+	case c.Notes > 1:
+		out += fmt.Sprintf("; %d details to double-check", c.Notes)
+	}
+	if c.Unchecked > 0 {
+		out += fmt.Sprintf("; %d not checked", c.Unchecked)
 	}
 	return out
 }

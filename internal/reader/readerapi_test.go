@@ -12,6 +12,7 @@ import (
 
 	"github.com/irashack/night-desk/internal/config"
 	"github.com/irashack/night-desk/internal/edition"
+	"github.com/irashack/night-desk/internal/store"
 )
 
 // pkce is an app's sign-in secret and the authorize query that carries its
@@ -129,7 +130,10 @@ func TestReaderAPIWithLocalAccounts(t *testing.T) {
 	if err := f.db.Publish(t.Context(), scope, "2026-11-27", apiEditionSample(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.Publish(t.Context(), scope, "2026-11-28", apiEditionSample(), nil); err != nil {
+	// The brief's page was never stored, so the source checks could not compare it.
+	if err := f.db.PublishWithDiagnostics(t.Context(), scope, "2026-11-28", apiEditionSample(), nil, store.PublishDiagnostics{Path: "put", SourceChecks: []store.SourceCheckCount{{Status: "passed", Rule: "source text", Count: 1}, {Status: "unverified", Rule: "not gathered", Count: 1}}, Warnings: []store.DiagnosticProblem{
+		{Path: "sections[0].items[1].url", Rule: "no stored snapshot of this source; claim unverified"},
+	}}); err != nil {
 		t.Fatal(err)
 	}
 	api := apiClient{t: t, base: f.http.URL}
@@ -180,6 +184,12 @@ func TestReaderAPIWithLocalAccounts(t *testing.T) {
 	r = api.json("GET", apiPrefix+"/papers/a/editions/latest", "", http.StatusOK, &ed)
 	if ed.Date != "2026-11-28" || ed.Paper.Masthead != "The A Gazette" || ed.Number != 2 || ed.Lead == nil || ed.Lead.ID != "lead-story" || ed.Lead.Title != "Bridge reopens downtown" || len(ed.Sections) != 1 || len(ed.Sections[0].Items) != 2 || ed.Previous == nil || ed.Previous.Date != "2026-11-27" {
 		t.Fatalf("edition: %+v", ed)
+	}
+	if c := ed.SourceChecks; ed.Checked == "" || c == nil || *c != (apiSourceChecks{Stories: 2, Compared: 1, Unchecked: 1, Summary: "1 of 2 stories compared; 1 not checked"}) {
+		t.Fatalf("source checks: %q %+v", ed.Checked, c)
+	}
+	if pv := ed.Sections[0].Items[1].Provenance; pv == nil || pv.Status != "unchecked" || pv.Summary != "Not checked" || pv.Compared != 0 || pv.Cited != 1 {
+		t.Fatalf("unchecked story: %+v", pv)
 	}
 	// An app revalidates what it keeps offline.
 	etag := r.Header.Get("ETag")
