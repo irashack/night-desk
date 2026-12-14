@@ -31,6 +31,7 @@ import (
 	"github.com/irashack/night-desk/internal/store"
 	"github.com/irashack/night-desk/internal/wire"
 	"github.com/mmcdole/gofeed"
+	"github.com/mmcdole/gofeed/rss"
 	"golang.org/x/net/html"
 )
 
@@ -200,7 +201,7 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 				b, final, err := fetch.Read(ctx, client, feedURL, MaxFeedBytes)
 				feedFinal[feedURL] = final
 				if err == nil {
-					feed, err = gofeed.NewParser().Parse(bytes.NewReader(b))
+					feed, err = parseFeed(b)
 				}
 				if err != nil {
 					result.FeedFailures++
@@ -231,7 +232,7 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 				attempted++
 				resolved := true
 				parsed, _ := url.Parse(link)
-				if strings.EqualFold(parsed.Hostname(), "news.google.com") {
+				if isGoogleNews(link) {
 					target, err := w.Resolve(ctx, client, link)
 					if err != nil || !validURL(target) {
 						resolved = false
@@ -257,6 +258,17 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 					key = placeInherited(plain(item.Title), inheriting, placed)
 				}
 				c := candidate.Candidate{Section: key, CanonicalURL: link, Title: plain(item.Title), Outlet: plain(feed.Title), PublishedAt: item.PublishedParsed, FetchedAt: time.Now().UTC(), State: "unavailable"}
+				if isGoogleNews(original) {
+					// A Google News feed's title names the search ("Science - Google
+					// News"), not the outlet: credit the publisher instead.
+					outlet, title := googleNewsCredit(item)
+					if outlet == "" && resolved {
+						outlet = parsed.Hostname()
+					}
+					if outlet != "" {
+						c.Outlet, c.Title = outlet, title
+					}
+				}
 				if c.PublishedAt == nil {
 					c.PublishedAt = item.UpdatedParsed
 				}
@@ -595,3 +607,62 @@ func titleWords(s string) []string {
 
 // newClient builds the run's guarded client; tests swap its transport.
 var newClient = fetch.New
+
+// parseFeed parses an RSS, Atom or JSON feed, keeping each RSS item's
+// <source> element in its Custom map under sourceKey.
+func parseFeed(b []byte) (*gofeed.Feed, error) {
+	p := gofeed.NewParser()
+	p.RSSTranslator = sourceTranslator{}
+	return p.Parse(bytes.NewReader(b))
+}
+
+// sourceKey is the Custom key holding an RSS item's <source> title. The
+// universal feed type drops <source>, which names the publisher of an item
+// that came from another channel, such as a Google News search result.
+const sourceKey = "night-desk:source"
+
+type sourceTranslator struct{ gofeed.DefaultRSSTranslator }
+
+func (t sourceTranslator) Translate(feed interface{}) (*gofeed.Feed, error) {
+	out, err := t.DefaultRSSTranslator.Translate(feed)
+	in, ok := feed.(*rss.Feed)
+	if err != nil || !ok || len(in.Items) != len(out.Items) {
+		return out, err
+	}
+	for i, item := range in.Items {
+		if item.Source == nil || strings.TrimSpace(item.Source.Title) == "" {
+			continue
+		}
+		if out.Items[i].Custom == nil {
+			out.Items[i].Custom = map[string]string{}
+		}
+		out.Items[i].Custom[sourceKey] = item.Source.Title
+	}
+	return out, nil
+}
+
+func isGoogleNews(link string) bool {
+	u, err := url.Parse(link)
+	return err == nil && strings.EqualFold(u.Hostname(), "news.google.com")
+}
+
+// googleNewsCredit names the publisher of a Google News item from its
+// <source> element or, failing that, the " - Publisher" suffix Google News
+// adds to every headline. It returns the headline without that suffix, or an
+// empty outlet when neither names one.
+func googleNewsCredit(item *gofeed.Item) (outlet, title string) {
+	title = plain(item.Title)
+	outlet = plain(item.Custom[sourceKey])
+	i := strings.LastIndex(title, " - ")
+	if i <= 0 {
+		return outlet, title
+	}
+	suffix := strings.TrimSpace(title[i+len(" - "):])
+	if outlet == "" && suffix != "" && utf8.RuneCountInString(suffix) <= 80 {
+		outlet = suffix
+	}
+	if outlet != "" && strings.EqualFold(suffix, outlet) {
+		title = strings.TrimSpace(title[:i])
+	}
+	return outlet, title
+}
