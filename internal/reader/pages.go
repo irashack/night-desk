@@ -70,8 +70,10 @@ type view struct {
 	Dates                                []store.ArchiveDay
 	Previous, Next                       int
 	Unreviewed                           bool
-	// Checked is when the edition's stories were checked against their sources.
+	// Checked is when the edition's stories were checked against their
+	// sources; Checks counts how many of them the check could compare.
 	Checked string
+	Checks  sourceChecks
 	Logout  bool
 	// Home offers a link back to today's paper under the message.
 	Home            bool
@@ -331,6 +333,7 @@ func (s *Server) editionView(r *http.Request, date string) (view, error) {
 				if pv := checks[it.ID]; pv != nil {
 					iv.Provenance = pv
 					v.Checked = pv.Checked
+					v.Checks.add(pv)
 				}
 				if it.Kind == "opinion" {
 					if it.About == nil || kinds[*it.About] == "" || kinds[*it.About] == "opinion" {

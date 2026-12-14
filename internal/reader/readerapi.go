@@ -318,7 +318,8 @@ type apiCoverage struct {
 }
 
 type apiProvenance struct {
-	// Status is checked (nothing to report) or notes (findings to double-check).
+	// Status is checked (nothing to report), notes (findings to double-check)
+	// or unchecked (no stored copy of any cited page, so nothing was compared).
 	Status   string   `json:"status"`
 	Summary  string   `json:"summary"`
 	Notes    []string `json:"notes"`
@@ -378,12 +379,24 @@ type apiEdition struct {
 	Weather  *apiWeather    `json:"weather,omitempty"`
 	Almanac  *apiAlmanac    `json:"almanac,omitempty"`
 	Checked  string         `json:"checked,omitempty"`
-	Pending  bool           `json:"unreviewed"`
-	Previous *apiEditionAt  `json:"previous"`
+	// SourceChecks says how many of the edition's stories the source checks
+	// compared; present with checked.
+	SourceChecks *apiSourceChecks `json:"source_checks,omitempty"`
+	Pending      bool             `json:"unreviewed"`
+	Previous     *apiEditionAt    `json:"previous"`
 	// Audio is the edition's spoken update, when the paper has one and it
 	// is rendered. Its url is signed and plays without the bearer token
 	// until expires_at (AVPlayer sends no Authorization header).
 	Audio *audioView `json:"audio,omitempty"`
+}
+
+// apiSourceChecks counts the source checks across an edition's stories.
+type apiSourceChecks struct {
+	Stories   int    `json:"stories"`
+	Compared  int    `json:"compared"`
+	Notes     int    `json:"notes"`
+	Unchecked int    `json:"unchecked"`
+	Summary   string `json:"summary"`
 }
 
 // apiEditionAt points at a neighbouring edition.
@@ -462,6 +475,10 @@ func (s *Server) apiEdition(w http.ResponseWriter, r *http.Request) {
 	out := apiEdition{Paper: apiPaper{ID: v.Paper.ID, Masthead: v.Paper.Masthead, Default: p.scope.Default(), Timezone: v.Paper.Timezone}, Date: v.Date, Dateline: v.Dateline, Number: v.Number, Sections: []apiSection{}, Checked: v.Checked, Pending: v.Unreviewed}
 	out.Motto = v.Motto
 	out.Audio = v.Audio
+	if v.Checked != "" {
+		c := v.Checks
+		out.SourceChecks = &apiSourceChecks{Stories: c.Stories, Compared: c.Compared, Notes: c.Notes, Unchecked: c.Unchecked, Summary: c.Line()}
+	}
 	if v.Lead != nil {
 		lead := toAPIItem(*v.Lead)
 		out.Lead = &lead

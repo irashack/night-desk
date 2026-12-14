@@ -155,6 +155,8 @@ for this reader), `sign_in_again` (403), `private_only` (403), `not_found`,
   "weather": {"date": "2026-11-28", "high": 41, "low": 30, "wind": 9, "code": 3, "units": "imperial"},
   "almanac": {"sunrise": "2026-11-28T06:58:00-06:00", "sunset": "…", "phase": "Waxing gibbous", "illumination": 0.82},
   "checked": "6:12 am",
+  "source_checks": {"stories": 15, "compared": 12, "notes": 2, "unchecked": 3,
+                    "summary": "12 of 15 stories compared; 2 details to double-check; 3 not checked"},
   "unreviewed": false,
   "previous": {"date": "2026-11-27"},
   "audio": {
@@ -172,6 +174,10 @@ for this reader), `sign_in_again` (403), `private_only` (403), `not_found`,
   story's `opinions`; the others come last in their section.
 - `weather` and `almanac` appear when the paper turns those boxes on.
 - `markets` follows the edition schema's `boxes.markets`.
+- `checked` is when the stories were checked against Night Desk's stored copies of
+  their sources. `source_checks` comes with it: of the `stories` that cite a page,
+  `compared` had a stored copy to compare with and `unchecked` had none; `notes`
+  counts the details to double-check.
 - `unreviewed` says the edition was published without the reviewer's pass.
 - `previous` is `null` for the first edition.
 - `audio` appears when the paper has an audio edition and this date's is
@@ -194,7 +200,7 @@ for this reader), `sign_in_again` (403), `private_only` (403), `not_found`,
 | `opinions` | Opinion columns about this story: `title`, `url`, `source`, `stance`, `lean`. |
 | `later` | Later coverage gathered after an archived edition: `title`, `url`, `outlet`, `gathered`. |
 | `coverage` | The coverage-by-lean bar: `left`, `center`, `right`, `unrated`, `opinion`, `blindspot`, `window`, `attribution`. |
-| `provenance` | The source checks: `status` (`checked` or `notes`), `summary`, `notes`, `checked`, `compared`, `cited`. |
+| `provenance` | The source checks: `status` (`checked`, `notes`, or `unchecked` when no cited page was stored to compare with), `summary`, `notes`, `checked`, `compared`, `cited`. |
 
 ### `GET …/items/{item}`
 
