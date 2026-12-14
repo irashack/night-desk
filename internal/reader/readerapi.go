@@ -335,7 +335,10 @@ type apiItem struct {
 	// Image is the paper's own copy of the item's image (an API path), or empty.
 	Image string `json:"image,omitempty"`
 	// Readable says the paper holds the story's text for the reading view.
-	Readable   bool             `json:"readable"`
+	Readable bool `json:"readable"`
+	// Fetchable says the server fetches the story's page when the reading
+	// view is opened with fetch=1, because it holds no text yet.
+	Fetchable  bool             `json:"fetchable,omitempty"`
 	Feedback   apiFeedbackState `json:"feedback"`
 	Opinions   []apiOpinion     `json:"opinions,omitempty"`
 	Later      []apiFollowUp    `json:"later,omitempty"`
@@ -415,7 +418,7 @@ func imagePath(name string) string {
 }
 
 func toAPIItem(iv itemView) apiItem {
-	it := apiItem{Item: iv.Item, Readable: iv.Read != "", Feedback: apiFeedbackState{Saved: iv.Saved}}
+	it := apiItem{Item: iv.Item, Readable: iv.Read != "" && !iv.FetchOnOpen, Fetchable: iv.FetchOnOpen, Feedback: apiFeedbackState{Saved: iv.Saved}}
 	it.Image = imagePath(iv.Image)
 	switch {
 	case iv.Up:
@@ -522,6 +525,9 @@ type apiStory struct {
 	Partial    bool     `json:"partial"`
 	// Gathered is when the text was fetched (RFC 3339).
 	Gathered *time.Time `json:"gathered,omitempty"`
+	// Opened says the server fetched the text on the story's first open
+	// rather than the gathering worker.
+	Opened bool `json:"opened,omitempty"`
 }
 
 // apiStory is the reading view of one item.
@@ -557,7 +563,19 @@ func (s *Server) apiStory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := apiStory{Item: toAPIItem(*found), Date: v.Date}
-	snap, ok, err := s.Store.ReadableSnapshot(r.Context(), current(r).scope.PaperScope(), found.URL)
+	// Only an open asks for a fetch (fetch=1): apps save readable stories for
+	// offline reading, and that must not fetch every page of the edition.
+	var snap store.StorySnapshot
+	var ok bool
+	switch r.URL.Query().Get("fetch") {
+	case "1":
+		snap, ok, err = s.storySnapshot(r, current(r).scope.PaperScope(), found.URL)
+	case "":
+		snap, ok, err = s.Store.ReadableSnapshot(r.Context(), current(r).scope.PaperScope(), found.URL)
+	default:
+		apiError(w, http.StatusBadRequest, "invalid_request", "fetch must be 1 or omitted.")
+		return
+	}
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, "unavailable", "Reader unavailable.")
 		return
@@ -568,6 +586,7 @@ func (s *Server) apiStory(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Partial = partial(snap.Text, found.Minutes)
 		out.Gathered = timePtr(snap.FetchedAt.UTC())
+		out.Opened = snap.Opened
 	}
 	s.Usage.Open(current(r).paper.ID, usage.Story, usage.App)
 	apiJSON(w, r, http.StatusOK, out)

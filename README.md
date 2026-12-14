@@ -53,7 +53,8 @@ OpenAI-compatible API, or Claude).
   were compared and when.
 - **A real reader app.** An installable PWA with offline reading of the latest
   edition, a reading view that sets a story in the paper's own type from the
-  worker's stored copy (with its text size and your place kept per device),
+  worker's stored copy, or a copy the server fetches on its first open (with
+  its text size and your place kept per device),
   archive search (by words, writer, a column's stance or the other outlets that
   covered a story), saved items, per-item feedback, push notifications when
   the paper lands, and a complete no-JavaScript fallback.
@@ -68,7 +69,8 @@ OpenAI-compatible API, or Claude).
 - **Built to be safe to run.** One Go binary and SQLite. Feed and article
   fetching and model calls run in a separate, unprivileged worker that never
   opens the database; the server's own outbound calls (images, webhooks, push,
-  sign-in, weather, speech) are short and guarded. Keys are paper-scoped with
+  sign-in, weather, speech, a story's page on its first open) are short and
+  guarded. Keys are paper-scoped with
   explicit capabilities, and private network addresses are refused.
 - **Sign-in your way.** Local accounts with passwords, passkeys and invite links
   (the default, no identity provider needed), your OIDC provider, a trusted

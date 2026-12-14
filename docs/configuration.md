@@ -562,16 +562,32 @@ desktop-width window the bar runs across the top beside Today and Archive, and t
 paper widens: the front page sets the lead beside the section index and sections
 set their stories in columns. A past edition's news lists up to three later articles
 on the same story under "Since published", from candidates the gathering worker
-stored after that date; without a worker there are none. A story whose page the
-gathering worker stored text for has "Read here" beside its outlet link: it opens
-the reading view (`/read/<date>/<item>`), the stored text set in the paper's type
-with a sticky "Back to the paper" bar that returns to the story's page and an
-"Open at <outlet>" link. Text that looks shorter than the piece (a paywall or a
-page that needs script) carries a note saying so. A− and A+ set the text size,
-and the place in each story is kept, per device, in the browser's local storage,
-which signing out clears. Stories without stored text keep only the outlet link,
-and the view says it has no copy; the server never fetches a page for it. Stored
-text lasts as long as the paper's `retention_days`.
+stored after that date; without a worker there are none. Each story has "Read
+here" beside its outlet link ("Fetch and read" while the paper holds no text for
+it yet): it opens the reading view (`/read/<date>/<item>`),
+the story's text set in the paper's type with a sticky "Back to the paper" bar
+that returns to the story's page and an "Open at <outlet>" link. The text is the
+gathering worker's stored copy of the page; when the worker kept none, the server
+fetches the page the first time a reader opens the reading view (fetch on first
+open), through the same guarded client as every other fetch, so it never reaches
+a private address, and keeps the text with the paper's snapshots. Concurrent
+opens share one fetch. A page that answers with no response, 429 or a 5xx is
+tried again on an open an hour later; any other failure (another HTTP error, a
+refused address, a page over 5 MB or with no text) is final, and the edition
+then offers only the outlet link. Text that looks shorter than the piece (a
+paywall or a page that needs script) carries a note saying so. A− and A+ set the
+text size, and the place in each story is kept, per device, in the browser's
+local storage, which signing out clears. Stored and fetched text lasts as long
+as the paper's `retention_days`.
+
+To keep the server from fetching pages, set `server.fetch_on_open: false`;
+stories without a worker copy then keep only the outlet link, and the reading
+view says it has no copy.
+
+```yaml
+server:
+  fetch_on_open: false   # default true
+```
 
 Each story says where its claims were checked. The paper's header gives the time
 the edition's source checks ran (in the paper's `timezone`) and how far they

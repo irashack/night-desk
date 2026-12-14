@@ -189,34 +189,48 @@ func (a *articles) extract(ctx context.Context, final string, page []byte) (titl
 	a.mu.Lock()
 	h := a.hostHealth(hostOf(final))
 	a.mu.Unlock()
-	title, text, err := a.w.Extractor.Extract(final, page)
+	title, text, method := extractText(a.w.Extractor, a.allow, final, page, func(amp string) ([]byte, string, error) { return a.read(ctx, amp) })
+	switch method {
+	case "readability":
+		count(&h.Readability)
+	case "jsonld":
+		count(&h.JSONLD)
+	case "amp":
+		count(&h.AMP)
+	}
+	return title, text
+}
+
+// extractText is the worker's extraction order: Readability, the page's JSON-LD
+// articleBody, then its AMP version read through readAMP; the first usable text
+// wins, else any Readability text. method names what supplied the text, or is
+// empty when nothing did.
+func extractText(ex Extractor, allow fetch.Allow, final string, page []byte, readAMP func(string) ([]byte, string, error)) (title, text, method string) {
+	title, text, err := ex.Extract(final, page)
 	if err != nil {
 		title, text = "", ""
 	}
 	if usable(text) {
-		count(&h.Readability)
-		return title, text
+		return title, text, "readability"
 	}
 	if body := jsonLDBody(page); usable(body) {
-		count(&h.JSONLD)
-		return title, body
+		return title, body, "jsonld"
 	}
 	// An AMP link on a public page never reaches an approved private service.
-	if amp := ampURL(final, page); amp != "" && a.allow.Reached(final, amp) {
-		if ampPage, ampFinal, err := a.read(ctx, amp); err == nil {
-			if ampTitle, ampText, err := a.w.Extractor.Extract(ampFinal, ampPage); err == nil && usable(ampText) {
-				count(&h.AMP)
+	if amp := ampURL(final, page); amp != "" && allow.Reached(final, amp) {
+		if ampPage, ampFinal, err := readAMP(amp); err == nil {
+			if ampTitle, ampText, err := ex.Extract(ampFinal, ampPage); err == nil && usable(ampText) {
 				if title == "" {
 					title = ampTitle
 				}
-				return title, ampText
+				return title, ampText, "amp"
 			}
 		}
 	}
 	if plain(text) != "" {
-		count(&h.Readability)
+		return title, text, "readability"
 	}
-	return title, text
+	return title, text, ""
 }
 
 func usable(text string) bool { return utf8.RuneCountInString(plain(text)) >= usableText }

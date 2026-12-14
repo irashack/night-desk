@@ -253,7 +253,11 @@ func (s *Store) pruneCandidates(ctx context.Context, paper string, retentionDays
 	if retentionDays < 1 || retentionDays > 90 {
 		return errors.New("retention_days: must be between 1 and 90")
 	}
-	_, err := s.db.ExecContext(ctx, "DELETE FROM candidates WHERE paper_id=? AND fetched_at<?", paper, time.Now().UTC().AddDate(0, 0, -retentionDays).Format(candidateTime))
+	cutoff := time.Now().UTC().AddDate(0, 0, -retentionDays).Format(candidateTime)
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM candidates WHERE paper_id=? AND fetched_at<?", paper, cutoff); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, "DELETE FROM story_pages WHERE paper_id=? AND fetched_at<?", paper, cutoff)
 	return err
 }
 
@@ -412,6 +416,9 @@ func (s *Store) LaterCandidates(ctx context.Context, scope auth.PaperScope, sinc
 type StorySnapshot struct {
 	Text      string
 	FetchedAt time.Time
+	// Opened says the reader fetched the page on the story's first open,
+	// rather than the gathering worker.
+	Opened bool
 }
 
 // ReadableSnapshot finds a story's available snapshot by canonical URL or an
@@ -426,6 +433,11 @@ func (s *Store) ReadableSnapshot(ctx context.Context, scope auth.PaperScope, lin
 	err = s.db.QueryRowContext(ctx, `SELECT text,fetched_at FROM candidates
 	 WHERE paper_id=? AND state='ok' AND (canonical_url=? OR id IN (SELECT candidate_id FROM candidate_aliases WHERE paper_id=candidates.paper_id AND url=?))
 	 ORDER BY (canonical_url=?) DESC,id LIMIT 1`, paper, link, link, link).Scan(&snap.Text, &fetched)
+	if errors.Is(err, sql.ErrNoRows) {
+		// No worker snapshot: the page the reader fetched on first open, if any.
+		err = s.db.QueryRowContext(ctx, `SELECT text,fetched_at FROM story_pages WHERE paper_id=? AND url=? AND state='ok'`, paper, link).Scan(&snap.Text, &fetched)
+		snap.Opened = true
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return StorySnapshot{}, false, nil
 	}
@@ -443,10 +455,11 @@ func (s *Store) ReadableSnapshot(ctx context.Context, scope auth.PaperScope, lin
 const readableLinksQuery = `SELECT l.value FROM json_each(?1) l
  WHERE EXISTS (SELECT 1 FROM candidates c WHERE c.paper_id=?2 AND c.canonical_url=l.value AND c.state='ok')
     OR EXISTS (SELECT 1 FROM candidate_aliases a JOIN candidates c ON c.id=a.candidate_id
-               WHERE a.paper_id=?2 AND a.url=l.value AND c.state='ok')`
+               WHERE a.paper_id=?2 AND a.url=l.value AND c.state='ok')
+    OR EXISTS (SELECT 1 FROM story_pages p WHERE p.paper_id=?2 AND p.url=l.value AND p.state='ok')`
 
 // ReadableLinks reports which of links have an available snapshot, by
-// canonical URL or alias, with indexed lookups whose cost does not grow
+// canonical URL or alias, or a page the reader fetched on first open, with indexed lookups whose cost does not grow
 // with the paper's pool.
 func (s *Store) ReadableLinks(ctx context.Context, scope auth.PaperScope, links []string) (map[string]bool, error) {
 	paper, err := scopeID(scope)

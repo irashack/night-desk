@@ -8,12 +8,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/irashack/night-desk/internal/auth"
 	"github.com/irashack/night-desk/internal/edition"
+	"github.com/irashack/night-desk/internal/store"
 	"github.com/irashack/night-desk/internal/usage"
 )
 
 // storyView is the reading view: one story set in the paper's type from the
-// gathering worker's stored snapshot, or only the link when there is none.
+// gathering worker's stored snapshot or the page the reader fetched on its
+// first open, or only the link when there is neither.
 type storyView struct {
 	Item       edition.Item
 	Date       string
@@ -25,6 +28,13 @@ type storyView struct {
 	Partial bool
 	// Provenance is what the source checks found when the edition was published.
 	Provenance *provenanceView
+	// Opened says the text is the page the reader fetched on the story's
+	// first open, not the gathering worker's snapshot.
+	Opened bool
+	// Failed is when the reader's fetch on open failed, with no text; Retry
+	// says a later open tries again.
+	Failed string
+	Retry  bool
 }
 
 var (
@@ -89,7 +99,7 @@ func (s *Server) story(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	snap, ok, err := s.Store.ReadableSnapshot(r.Context(), scope, item.URL)
+	snap, ok, err := s.storySnapshot(r, scope, item.URL)
 	if err != nil {
 		http.Error(w, "Reader unavailable", 500)
 		return
@@ -101,14 +111,23 @@ func (s *Server) story(w http.ResponseWriter, r *http.Request) {
 	v.Date = date
 	v.Dateline = parsed.Format("Monday, January 2, 2006")
 	sv := &storyView{Item: *item, Date: date, Back: p.base + "/e/" + date + "#item-" + item.ID}
+	inZone := func(t time.Time) string {
+		if loc, err := time.LoadLocation(v.Paper.Timezone); err == nil {
+			t = t.In(loc)
+		}
+		return t.Format("January 2 at 3:04 pm")
+	}
 	if ok {
 		sv.Paragraphs = paragraphs(snap.Text)
 		sv.Partial = partial(snap.Text, item.Minutes)
-		when := snap.FetchedAt
-		if loc, err := time.LoadLocation(v.Paper.Timezone); err == nil {
-			when = when.In(loc)
-		}
-		sv.Gathered = when.Format("January 2 at 3:04 pm")
+		sv.Gathered = inZone(snap.FetchedAt)
+		sv.Opened = snap.Opened
+	} else if attempt, tried, err := s.Store.StoryPage(r.Context(), scope, item.URL); err != nil {
+		http.Error(w, "Reader unavailable", 500)
+		return
+	} else if tried && !attempt.OK {
+		sv.Failed = inZone(attempt.FetchedAt)
+		sv.Retry = !attempt.RetryAt.IsZero()
 	}
 	checks, err := s.provenance(r.Context(), scope, date, ed, paperZone(v.Paper.Timezone), v.Paper.RetentionDays)
 	if err != nil {
@@ -126,4 +145,21 @@ func (s *Server) story(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Robots-Tag", "noindex")
 	s.render(w, "story", v)
+}
+
+// storySnapshot is the story's stored text: the worker's snapshot, or the page
+// the reader fetched on first open, fetching it now when neither exists and
+// the reader may. A fetch that outlasts the request is kept for the next open.
+func (s *Server) storySnapshot(r *http.Request, scope auth.PaperScope, link string) (store.StorySnapshot, bool, error) {
+	snap, ok, err := s.Store.ReadableSnapshot(r.Context(), scope, link)
+	if err != nil || ok || !s.fetchable(link) {
+		return snap, ok, err
+	}
+	if err := s.openPage(r.Context(), scope, link); err != nil {
+		if r.Context().Err() != nil {
+			return snap, false, nil
+		}
+		return snap, false, err
+	}
+	return s.Store.ReadableSnapshot(r.Context(), scope, link)
 }
