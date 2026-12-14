@@ -543,3 +543,64 @@ func TestOlderServerWithoutReportingEndpoints(t *testing.T) {
 		t.Fatal(err, reported)
 	}
 }
+
+func TestGoogleNewsItemsCreditThePublisherNotTheFeed(t *testing.T) {
+	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<?xml version="1.0"?><rss version="2.0"><channel><title>Science - Google News</title>
+<item><title>Comet lights up the sky - The Daily Planet</title><link>https://news.google.com/rss/articles/a</link><source url="https://planet.invalid">The Daily Planet</source></item>
+<item><title>Rover finds water - Mars - Red Gazette</title><link>https://news.google.com/rss/articles/b</link></item>
+<item><title>Untitled find</title><link>https://news.google.com/rss/articles/c</link></item>
+</channel></rss>`)
+	}))
+	defer feed.Close()
+	fp, _ := url.Parse(feed.URL)
+	var got []candidate.Candidate
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			json.NewEncoder(w).Encode(Paper{Sources: []config.Source{{Feed: feed.URL}}, Sections: []config.Section{{Key: "news"}}, Gather: config.Gather{AllowPrivate: []string{fp.Host}}})
+			return
+		}
+		var batch struct{ Candidates []candidate.Candidate }
+		json.NewDecoder(r.Body).Decode(&batch)
+		got = append(got, batch.Candidates...)
+		fmt.Fprint(w, `{}`)
+	}))
+	defer server.Close()
+	w, err := New(server.URL, "test-key", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Resolve = func(_ context.Context, _ *http.Client, link string) (string, error) {
+		return "https://publisher-" + link[len(link)-1:] + ".invalid/story", nil
+	}
+	if _, err := w.RunOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][2]string{
+		"https://publisher-a.invalid/story": {"The Daily Planet", "Comet lights up the sky"},
+		"https://publisher-b.invalid/story": {"Red Gazette", "Rover finds water - Mars"},
+		"https://publisher-c.invalid/story": {"publisher-c.invalid", "Untitled find"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d candidates: %+v", len(got), got)
+	}
+	for _, c := range got {
+		w, ok := want[c.CanonicalURL]
+		if !ok || c.Outlet != w[0] || c.Title != w[1] {
+			t.Errorf("%s: outlet %q title %q, want %q %q", c.CanonicalURL, c.Outlet, c.Title, w[0], w[1])
+		}
+	}
+}
+
+func TestParseFeedKeepsTheRSSSourceElement(t *testing.T) {
+	f, err := parseFeed([]byte(`<rss version="2.0"><channel><title>My Blog</title><item><title>A - B</title><link>https://blog.invalid/a</link><source url="https://x.invalid">Elsewhere</source></item></channel></rss>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Items[0].Custom[sourceKey]; got != "Elsewhere" {
+		t.Fatalf("source = %q", got)
+	}
+	if isGoogleNews(f.Items[0].Link) {
+		t.Fatal("a publisher's own link is not a Google News item")
+	}
+}
