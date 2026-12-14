@@ -124,6 +124,28 @@ test('a server error on a dated page keeps the saved paper', async () => {
   h.setNetwork(async () => { throw new Error('offline'); }); assert.equal((await h.navigate('/e/2026-10-27')).status, 503);
 });
 
+test('a server error or timeout on the home page keeps the saved paper; a refusal clears it', async () => {
+  const h = harness();
+  const offline = async () => { throw new Error('offline'); };
+  h.setNetwork(async (req) => typeof req === 'string' ? new Response('asset') : documentResponse()); await h.navigate('/');
+  for (const status of [500, 502, 503, 504, 408, 429]) {
+    h.setNetwork(async () => new Response('Unavailable', {status})); assert.equal((await h.navigate('/')).status, status);
+    // The background refresh the page asks for after loading sees the same error.
+    await h.dispatch('message', {data: {type: 'CACHE_LATEST'}});
+    h.setNetwork(offline);
+    assert.match(await (await h.navigate('/')).text(), /owner-a/, `kept after ${status}`);
+    assert.match(await (await h.navigate('/e/2026-10-27')).text(), /owner-a/, `dated copy kept after ${status}`);
+  }
+  // A failed background refresh keeps it too.
+  await h.dispatch('message', {data: {type: 'CACHE_LATEST'}});
+  assert.match(await (await h.navigate('/')).text(), /owner-a/);
+  for (const status of [401, 403]) {
+    h.setNetwork(async (req) => typeof req === 'string' ? new Response('asset') : documentResponse()); await h.navigate('/');
+    h.setNetwork(async () => new Response('Sign in', {status})); await h.dispatch('message', {data: {type: 'CACHE_LATEST'}});
+    h.setNetwork(offline); assert.equal((await h.navigate('/')).status, 503, `cleared after ${status}`);
+  }
+});
+
 test('headline pushes show the payload and open only same-origin targets', async () => {
   const h = harness(), target = origin + '/p/club/';
   for (const navigate of [target, 'https://other.test/', 'https://[']) {
