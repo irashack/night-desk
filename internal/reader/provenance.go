@@ -112,6 +112,7 @@ func provenanceFrom(ed *edition.Edition, warnings []store.DiagnosticProblem, at 
 	}
 	checked := at.Format("Jan 2, 3:04 pm MST")
 	out := map[string]*provenanceView{}
+	compared := false
 	for i, sec := range ed.Sections {
 		for j, it := range sec.Items {
 			cited := citedURLs(it)
@@ -138,7 +139,19 @@ func provenanceFrom(ed *edition.Edition, warnings []store.DiagnosticProblem, at 
 			default:
 				v.Summary = "Checked against " + comparedOutlets(it, unverified)
 			}
+			compared = compared || v.Compared > 0
 			out[it.ID] = v
+		}
+	}
+	if !compared {
+		// Night Desk kept no copy of any cited page (a deployment that
+		// gathers no pages), so the check compared nothing at all. Marking
+		// every story "Not checked" tells the reader nothing: show only
+		// findings, as before the per-story count.
+		for id, v := range out {
+			if v.Status == "unchecked" {
+				delete(out, id)
+			}
 		}
 	}
 	return out

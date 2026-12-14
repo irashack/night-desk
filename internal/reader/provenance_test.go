@@ -152,3 +152,50 @@ func TestProvenanceOnPages(t *testing.T) {
 		t.Fatal("stale source-check record shown")
 	}
 }
+
+// When Night Desk kept no copy of any page an edition cites (a deployment that
+// gathers no pages), nothing was compared: no story gets a "Not checked" mark
+// and the masthead gets no source-check line. Findings still show.
+func TestProvenanceNoStoredPages(t *testing.T) {
+	ed := &edition.Edition{Sections: []edition.Section{{Key: "a", Items: []edition.Item{
+		{ID: "one", Source: "Wire", URL: "https://wire.example/1"},
+		{ID: "two", Source: "Herald", URL: "https://herald.example/2", Sources: []edition.Source{{URL: "https://c.example/2", Outlet: "C"}}},
+		{ID: "cut", Source: "Wire", URL: "https://wire.example/3"},
+	}}}}
+	warnings := []store.DiagnosticProblem{
+		{Path: "sections[0].items[0].url", Rule: "no stored snapshot of this source; claim unverified"},
+		{Path: "sections[0].items[1].url", Rule: "no stored snapshot of this source; claim unverified"},
+		{Path: "sections[0].items[1].sources[0].url", Rule: "no stored snapshot of this source; claim unverified"},
+		{Path: "sections[0].items[2].url", Rule: "no stored snapshot of this source; claim unverified"},
+		{Path: "sections[0].items[2].summary", Rule: "truncated"},
+	}
+	got := provenanceFrom(ed, warnings, time.Date(2026, 12, 14, 5, 0, 0, 0, time.UTC))
+	if len(got) != 1 || got["cut"] == nil || got["cut"].Status != "notes" {
+		t.Fatalf("got %+v", got)
+	}
+	// Without the finding, nothing at all.
+	if got := provenanceFrom(ed, warnings[:4], time.Now()); len(got) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+
+	f := setup(t)
+	date := "2026-12-14"
+	page := sampleEdition()
+	if err := f.db.PublishWithDiagnostics(t.Context(), f.a, date, page, nil, store.PublishDiagnostics{Path: "put", SourceChecks: []store.SourceCheckCount{{Status: "failed", Rule: "no stored snapshot", Count: 2}}, Warnings: []store.DiagnosticProblem{
+		{Path: "sections[0].items[0].url", Rule: "no stored snapshot of this source; claim unverified"},
+		{Path: "sections[1].items[0].url", Rule: "no stored snapshot of this source; claim unverified"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	r := f.signIn(t, "")
+	r.Body.Close()
+	html := body(t, f.get(t, "/e/"+date))
+	for _, gone := range []string{`class="pv`, "Source check, ", "not checked", "Not checked"} {
+		if strings.Contains(html, gone) {
+			t.Fatalf("edition shows %q", gone)
+		}
+	}
+	if html := body(t, f.get(t, "/read/"+date+"/faith-a")); strings.Contains(html, `class="pv`) {
+		t.Fatal("reading view shows a source-check mark")
+	}
+}

@@ -179,7 +179,9 @@ running late or held for review), `invalid_request` (400) and
 - `checked` is when the stories were checked against Night Desk's stored copies of
   their sources. `source_checks` comes with it: of the `stories` that cite a page,
   `compared` had a stored copy to compare with and `unchecked` had none; `notes`
-  counts the details to double-check.
+  counts the details to double-check. When no story had a stored page to
+  compare, stories get no `unchecked` provenance, and `checked` and
+  `source_checks` appear only if some story has details to double-check.
 - `unreviewed` says the edition was published without the reviewer's pass.
 - `previous` is `null` for the first edition.
 - `audio` appears when the paper has an audio edition and this date's is

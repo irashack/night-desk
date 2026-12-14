@@ -585,7 +585,9 @@ what was not found (a figure, a name, a quotation, a former title, a line that l
 off). A story with no stored copy of any cited page (never gathered, or the
 fetch failed; the usual case on a link-only paper) says "Not checked", marked
 with a dash rather than the "!" flag, since there is nothing the reader could
-act on. The reading view repeats the line
+act on. When no story on the paper had a stored page to compare (a deployment
+that gathers no pages), the header line and the "Not checked" marks are left
+out; only details to double-check still show. The reading view repeats the line
 with a short explanation. The line comes from the
 record kept when the edition was last published (see
 [Editions](#editions)), so a republished edition shows its latest checks and an
