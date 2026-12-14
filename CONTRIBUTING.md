@@ -14,14 +14,14 @@ Thanks for helping. Bug reports, ideas and pull requests are all welcome.
 
 ## Development
 
-You need Go (the version in `go.mod`). Node is only used for the service-worker
-smoke tests, and Python only for the Hermes integration tests.
+You need Go (the version in `go.mod`). Node is only used for the service-worker and
+reader-script smoke tests, and Python only for the Hermes integration tests.
 
 ```sh
 go vet ./...
 gofmt -l .            # must print nothing
 go test ./...
-node --test web/sw_test.js
+node --test web/sw_test.js web/app_test.js
 ```
 
 If you change the edition types or the API, regenerate the published contracts

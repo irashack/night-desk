@@ -43,8 +43,8 @@ jobs:
           cmp /tmp/edition-v2.json schema/edition-v2.json
           go run ./internal/api/openapi-gen /tmp/openapi.json
           cmp /tmp/openapi.json docs/reference/openapi.json
-      - name: Test web service worker
-        run: node --test web/sw_test.js
+      - name: Test web scripts
+        run: node --test web/sw_test.js web/app_test.js
 
   hermes:
     runs-on: ubuntu-latest

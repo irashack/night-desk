@@ -424,7 +424,7 @@ func toAPIItem(iv itemView) apiItem {
 		it.Feedback.Vote = "down"
 	}
 	for _, o := range iv.Opinions {
-		it.Opinions = append(it.Opinions, apiOpinion(o))
+		it.Opinions = append(it.Opinions, apiOpinion{Title: o.Title, URL: o.URL, Source: o.Source, Stance: o.Stance, Lean: o.Lean})
 	}
 	for _, f := range iv.Later {
 		it.Later = append(it.Later, apiFollowUp{Title: f.Title, URL: f.URL, Outlet: f.Outlet, Gathered: f.Gathered})

@@ -37,9 +37,10 @@ type itemView struct {
 }
 
 // opinionView is an opinion column shown beside the story it argues about. Lean
-// is the outlet's rating label when the edition's ratings cover it.
+// is the outlet's rating label when the edition's ratings cover it. ID is the
+// column's item ID, which archive search links to as #item-{ID}.
 type opinionView struct {
-	Title, URL, Source, Stance, Lean string
+	ID, Title, URL, Source, Stance, Lean string
 }
 
 var leanLabels = map[lean.Lean]string{lean.Left: "Left", lean.LeanLeft: "Lean left", lean.Center: "Center", lean.LeanRight: "Lean right", lean.Right: "Right"}
@@ -290,7 +291,7 @@ func (s *Server) editionView(r *http.Request, date string) (view, error) {
 			if it.Kind != "opinion" || it.About == nil || kinds[*it.About] == "" || kinds[*it.About] == "opinion" {
 				continue
 			}
-			o := opinionView{Title: it.Title, URL: it.URL, Source: it.Source}
+			o := opinionView{ID: it.ID, Title: it.Title, URL: it.URL, Source: it.Source}
 			if it.Stance != nil {
 				o.Stance = *it.Stance
 			}
