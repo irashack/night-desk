@@ -179,6 +179,16 @@ func TestUnsupportedNumbers(t *testing.T) {
 		{"introduced year outside range", "In 1850, 17 people died.", []string{"17 people died."}, []string{"1850"}},
 		{"no sources", "Over 17 million ladders.", nil, []string{"17000000"}},
 		{"decimal", "It cost 12.75 dollars.", []string{"It cost 10.70 dollars."}, []string{"12.75"}},
+		// Years are judged by how they are written, not by range.
+		{"count with separator", "The firm announced 2,000 layoffs.", []string{"The firm announced 30 layoffs."}, []string{"2000"}},
+		{"bare count before a noun", "The firm cut 2000 jobs.", []string{"The firm cut 30 jobs."}, []string{"2000"}},
+		{"count in range with scale", "It raised 2000 million.", []string{"It raised 30 million."}, []string{"2000000000"}},
+		{"month and year", "Prices rose in March 2025 by 3 percent.", []string{"Prices rose by 3 percent."}, nil},
+		{"full date", "On Dec. 5, 2024, 17 people died.", []string{"On Dec. 5, 17 people died."}, nil},
+		{"dated noun", "The 2024 election drew 17 candidates.", []string{"It drew 17 candidates."}, nil},
+		{"range", "The 2023-24 season had 17 games.", []string{"It had 17 games."}, nil},
+		{"year then count", "In 2024, 3000 workers left.", []string{"In 2024, 30 workers left."}, []string{"3000"}},
+		{"end of sentence", "The plant opened in 1998.", []string{"The plant opened."}, nil},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -187,6 +197,40 @@ func TestUnsupportedNumbers(t *testing.T) {
 				t.Fatalf("UnsupportedNumbers(%q, %#v) = %#v, want %#v", test.text, test.sources, got, test.want)
 			}
 		})
+	}
+}
+
+func TestUnsupportedQuotes(t *testing.T) {
+	source := "“We will not back down,” the mayor said on Tuesday. She added that the plan “is the only way forward for this city.”"
+	tests := []struct {
+		name, text string
+		sources    []string
+		want       []string
+	}{
+		{"exact", "The mayor said “we will not back down.”", []string{source}, nil},
+		{"straight quotes and punctuation", `The mayor said: "We will not, back down".`, []string{source}, nil},
+		{"invented", "The mayor said “we have already lost this fight.”", []string{source}, []string{"we have already lost this fight."}},
+		{"altered", "She called the plan “the only way forward for this country.”", []string{source}, []string{"the only way forward for this country."}},
+		{"ellipsis joins source parts", "She said the plan “is the only way … for this city.”", []string{source}, nil},
+		{"ellipsis hides an invented part", "She said the plan “is the only way … to save the port.”", []string{source}, []string{"is the only way … to save the port."}},
+		{"bracketed insertion", "She said “[the plan] is the only way forward.”", []string{source}, nil},
+		{"short term skipped", "A so-called “safe zone” opened.", []string{source}, nil},
+		{"guillemets", "Elle a dit « nous ne reculerons pas ».", []string{"« Nous ne reculerons pas », a-t-elle dit."}, nil},
+		{"one source must hold the whole quote", "She said “we will not back down for this city.”", []string{"We will not back down.", "for this city"}, []string{"we will not back down for this city."}},
+		{"no source text", "“We have already lost,” she said.", nil, nil},
+		{"apostrophes", "He said “we don’t need it now.”", []string{"\"We don't need it now,\" he said."}, nil},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := UnsupportedQuotes(test.text, test.sources); !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("UnsupportedQuotes(%q) = %#v, want %#v", test.text, got, test.want)
+			}
+		})
+	}
+	got := Check("The mayor said “we have already lost this fight.”", []string{source})
+	want := []Finding{{Rule: "unsupported-quote", Value: "we have already lost this fight.", Severity: "warning"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Check quote = %#v, want %#v", got, want)
 	}
 }
 
