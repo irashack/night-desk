@@ -106,7 +106,7 @@ func TestOpinionShownBesideItsStory(t *testing.T) {
 	section := html[start:strings.Index(html, `id="section-faith"`)]
 	story := section[strings.Index(section, `data-item="`+news.ID+`"`):]
 	block := story[:strings.Index(story, `class="actions`)]
-	want := `<div class="opinions"><span class="label">Opinion on this story</span><p class="sources"><b>Op &amp; Ed</b>: Argues the plan costs too much &amp; helps too few. <a href="https://opinion.example/column" target="_blank" rel="noopener noreferrer">The plan &amp; its &lt;costs&gt; ›</a></p></div>`
+	want := `<div class="opinions"><span class="label">Opinion on this story</span><p class="sources" id="item-opinion-linked"><b>Op &amp; Ed</b>: Argues the plan costs too much &amp; helps too few. <a href="https://opinion.example/column" target="_blank" rel="noopener noreferrer">The plan &amp; its &lt;costs&gt; ›</a></p></div>`
 	if !strings.Contains(block, want) {
 		t.Fatalf("opinion missing under its story:\n%s", block)
 	}

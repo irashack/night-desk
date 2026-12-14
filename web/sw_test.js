@@ -171,3 +171,18 @@ test('empty and malformed pushes show the fixed notification', async () => {
     assert.equal(options.data, undefined);
   }
 });
+test('offline, a story reading view explains itself and links back to its paper', async () => {
+  const h = harness();
+  h.setNetwork(async () => new Response('story', {headers: {'Content-Type': 'text/html'}}));
+  assert.equal(await (await h.navigate('/read/2026-10-27/story-a')).text(), 'story');
+  h.setNetwork(async () => { throw new Error('offline'); });
+  for (const [path, back] of [['/read/2026-10-27/story-a', '/'], ['/p/club/read/2026-10-27/story-a', '/p/club/']]) {
+    const res = await h.navigate(path);
+    assert.equal(res.status, 503); assert.match(res.headers.get('Content-Type'), /^text\/html/);
+    assert.match(res.headers.get('Content-Security-Policy'), /default-src 'none'/);
+    const text = await res.text();
+    assert.match(text, /not saved offline/); assert.ok(text.includes(`<a href="${back}">Back to the paper</a>`), text);
+  }
+  // Nothing about a reading view is kept for later.
+  assert.deepEqual(await h.caches.keys(), []);
+});

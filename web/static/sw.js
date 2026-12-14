@@ -76,6 +76,12 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fetch(req).catch(async () => await (await caches.open(PAPER)).match('/') || fetch(req)));
     return;
   }
+  // A story's reading view is never saved: offline, say so with a way back.
+  const story = req.mode === 'navigate' && url.pathname.match(/^(\/p\/[a-z0-9-]+)?\/read\/\d{4}-\d{2}-\d{2}\/[a-z0-9-]+$/);
+  if (story) {
+    event.respondWith(fetch(req).catch(() => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Offline</title><p>This story's reading view is not saved offline. Connect and try again.</p><p><a href="${story[1] || ''}/">Back to the paper</a></p>`, {status: 503, headers: {'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"}})));
+    return;
+  }
   if (req.mode !== 'navigate' || (url.pathname !== '/' && !/^\/e\/\d{4}-\d{2}-\d{2}$/.test(url.pathname))) return;
   const revision = generation;
   const network = fetch(req);

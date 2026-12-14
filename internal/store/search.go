@@ -65,13 +65,27 @@ func searchTerms(query string) string {
 // Search searches the session's paper. Saved-only matches use the last save or
 // unsave event for this exact issuer/subject, independently of subsequent votes.
 // An empty query lists saved items when savedOnly is set, otherwise no results.
-// Results are newest first and bounded to 100; callers should suggest refining.
+// Results are newest first; this is the first SearchPageSize of them, and
+// SearchPage reads the rest.
 func (s *Store) Search(ctx context.Context, scope auth.ReaderScope, query string, savedOnly bool) ([]SearchResult, error) {
 	return s.SearchFields(ctx, scope, query, SearchAnywhere, savedOnly)
 }
 
+// SearchPageSize is how many results one page of archive search shows.
+const SearchPageSize = 100
+
 // SearchFields is Search narrowed to the fields that in names.
 func (s *Store) SearchFields(ctx context.Context, scope auth.ReaderScope, query string, in SearchIn, savedOnly bool) ([]SearchResult, error) {
+	return s.SearchPage(ctx, scope, query, in, savedOnly, 0, SearchPageSize)
+}
+
+// SearchPage is SearchFields skipping the first offset results and returning at
+// most limit. A caller asks for one more than it shows to learn whether a next
+// page exists.
+func (s *Store) SearchPage(ctx context.Context, scope auth.ReaderScope, query string, in SearchIn, savedOnly bool, offset, limit int) ([]SearchResult, error) {
+	if offset < 0 || limit < 1 || limit > SearchPageSize+1 {
+		return nil, errors.New("search page out of range")
+	}
 	paper, err := scopeID(scope.PaperScope())
 	if err != nil {
 		return nil, err
@@ -104,7 +118,8 @@ func (s *Store) SearchFields(ctx context.Context, scope auth.ReaderScope, query 
  AND f.kind IN ('save','unsave') ORDER BY f.id DESC LIMIT 1)='save'`
 		args = append(args, session.Issuer, session.Subject)
 	}
-	statement += ` ORDER BY date DESC,item_id LIMIT 100`
+	statement += ` ORDER BY date DESC,item_id LIMIT ? OFFSET ?`
+	args = append(args, limit, offset)
 	rows, err := s.db.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return nil, err

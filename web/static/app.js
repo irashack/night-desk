@@ -123,7 +123,7 @@
     if (to >= 0) { e.preventDefault(); go(to, link.hash, true); }
   });
   window.addEventListener('hashchange', () => {
-    const to = pages.indexOf(hashTarget(location.hash)?.closest('.page'));
+    const to = location.hash ? pages.indexOf(hashTarget(location.hash)?.closest('.page')) : 0;
     if (to >= 0 && layout === 'pages') go(to, location.hash);
   });
   document.addEventListener('keydown', (e) => {
@@ -207,6 +207,8 @@
     if (target) target.scrollIntoView({block: 'start'});
   } else sync();
   const status = (message) => { if ($('#status')) $('#status').textContent = message; };
+  // Offline, the reading view is not saved.
+  document.addEventListener('click', (e) => { if (!navigator.onLine && e.target.closest('.read-here')) { e.preventDefault(); status('The reading view needs a connection.'); } });
   document.addEventListener('click', async (e) => {
     const button = e.target.closest('.actions button'); if (!button || button.disabled) return;
     const row = button.closest('.actions'), kind = button.dataset.kind;
