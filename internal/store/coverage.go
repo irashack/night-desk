@@ -47,7 +47,7 @@ func coverageFor(ctx context.Context, tx *sql.Tx, paper string, ed *edition.Edit
 				var wire sql.NullString
 				err := tx.QueryRowContext(ctx, `SELECT c.canonical_url,c.state,g.group_id,c.fetched_at FROM candidates c
 				 LEFT JOIN candidate_groups g ON g.paper_id=c.paper_id AND g.candidate_id=c.id
-				 WHERE c.paper_id=? AND (c.canonical_url=? OR EXISTS (SELECT 1 FROM json_each(c.aliases) WHERE value=?))
+				 WHERE c.paper_id=? AND (c.canonical_url=? OR c.id IN (SELECT candidate_id FROM candidate_aliases WHERE paper_id=c.paper_id AND url=?))
 				 ORDER BY (c.canonical_url=?) DESC,c.id LIMIT 1`, paper, source.URL, source.URL, source.URL).Scan(&canonical, &state, &wire, &fetched)
 				if err != nil && !errors.Is(err, sql.ErrNoRows) {
 					return nil, err
