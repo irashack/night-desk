@@ -73,7 +73,10 @@ Everything is one Go binary, `nightdesk`, run in different roles.
 - **Server (`nightdesk serve`).** Holds the database, reader sessions and agent
   keys. It serves the agent API, the reader, the optional read-only `/operator`
   page, the scheduler, and the delivery loops for webhooks and web push. It never
-  calls a language model and never fetches articles.
+  calls a language model. It fetches one kind of article: a story's page on the
+  reader's first open of its reading view, when the worker kept no copy
+  (`server.fetch_on_open`, on by default), with the guarded client and no
+  exceptions.
 - **Reader.** Server-rendered pages: an edition is one HTML document, which is
   also the unit stored for offline reading. A small script adds page turns,
   feedback and the service worker; without it the reader still works as plain
@@ -158,7 +161,10 @@ that names a feed on an excepted destination is refused unless the operator
 declared that exact feed for the paper: a public feed's item, a
 public page's AMP link and a public redirect never reach it. Image fetches are HTTPS-only with timeouts and a 5 MB cap; push sends follow
 no redirects. The server's own outbound traffic is short and listed: image
-retention at publish, OIDC discovery, weather, webhook delivery, web push and,
+retention at publish, OIDC discovery, weather, webhook delivery, web push, a
+story's page on its first open in the reader (public addresses only, no
+`gather.allow_private` exception, 10 seconds a request, one try or one an hour
+after no response, 429 or a 5xx) and,
 when the operator configures one, the text-to-speech service that renders audio
 editions (`server.audio.base_url`, the operator's own address, sent only script
 text; no redirects are followed).

@@ -111,7 +111,7 @@ running late or held for review), `invalid_request` (400) and
 | `GET /api/reader/v1/papers/{paper}/editions?page=N` | Edition dates, newest first, 60 a page. |
 | `GET /api/reader/v1/papers/{paper}/editions/latest` | The newest edition. |
 | `GET /api/reader/v1/papers/{paper}/editions/{date}` | One edition. |
-| `GET /api/reader/v1/papers/{paper}/editions/{date}/items/{item}` | One story with its stored text. |
+| `GET /api/reader/v1/papers/{paper}/editions/{date}/items/{item}` | One story with its stored text; `fetch=1` fetches it on first open. |
 | `GET /api/reader/v1/papers/{paper}/search?q=&in=&saved=1` | Archive search, as `/search`. |
 | `POST /api/reader/v1/papers/{paper}/feedback` | `204`; body `{"date", "item", "kind"}`, kind `up`, `down`, `save` or `unsave`. |
 | `GET /api/reader/v1/images/{sha256}.jpg` | The paper's copy of an item image. |
@@ -200,6 +200,7 @@ running late or held for review), `invalid_request` (400) and
 |---|---|
 | `image` | API path of the paper's own copy of the image, or absent. Prefer it to `image_url`. |
 | `readable` | The paper holds the story's text: the story endpoint returns paragraphs. |
+| `fetchable` | The paper holds no text yet, but the server fetches the page when the story is opened with `fetch=1`. Absent when false. |
 | `feedback` | `{"vote": "up" \| "down" (absent for none), "saved": bool}`, this reader's. |
 | `opinions` | Opinion columns about this story: `title`, `url`, `source`, `stance`, `lean`. |
 | `later` | Later coverage gathered after an archived edition: `title`, `url`, `outlet`, `gathered`. |
@@ -211,6 +212,13 @@ running late or held for review), `invalid_request` (400) and
 `{"item": {…}, "date": "2026-11-28", "paragraphs": ["…"], "partial": false, "gathered": "2026-11-28T03:12:00Z"}`.
 `paragraphs` is `null` when the paper keeps only the link; `partial` says the stored
 text looks shorter than the piece (a paywall, usually).
+
+`fetch=1` marks a reader's open: for a `fetchable` story, the server fetches the
+page first (up to about 25 seconds; a fetch that outlasts the request is kept for
+the next open) and answers with its text and `"opened": true`, or with `null`
+paragraphs when the page could not be fetched. Without `fetch` the endpoint never
+fetches, so an app saving readable stories for offline reading must leave it off.
+`fetch` takes only `1`.
 
 ### `GET …/search`
 

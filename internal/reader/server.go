@@ -29,6 +29,8 @@ import (
 	"github.com/irashack/night-desk/internal/auth"
 	"github.com/irashack/night-desk/internal/config"
 	"github.com/irashack/night-desk/internal/editorial"
+	"github.com/irashack/night-desk/internal/fetch"
+	"github.com/irashack/night-desk/internal/gather"
 	"github.com/irashack/night-desk/internal/push"
 	"github.com/irashack/night-desk/internal/store"
 	"github.com/irashack/night-desk/internal/usage"
@@ -84,6 +86,11 @@ type Server struct {
 	// grants are app sign-ins confirmed in the browser, waiting for the app
 	// to exchange their code (appauth.go).
 	grants map[[32]byte]grant
+	// FetchPage fetches and extracts a story's page on first open
+	// (storypage.go); New sets the guarded fetch, tests replace it.
+	FetchPage func(ctx context.Context, link string) (string, error)
+	opening   map[string]chan struct{}
+	pageSlots chan struct{}
 }
 
 // New builds the reader for the configured sign-in mode. Only oidc contacts
@@ -94,7 +101,9 @@ func New(ctx context.Context, db *store.Store, current func() *config.Config, cl
 		return nil, err
 	}
 	cfg := current()
-	s := &Server{Store: db, Config: current, Weather: weather.New(""), templates: t, pending: map[[32]byte]transaction{}, now: time.Now, limiter: auth.NewLimiter(), logins: map[[32]byte]ceremony{}, registrations: map[[32]byte]ceremony{}, ambient: map[string]string{}, lastGroups: map[string]string{}}
+	s := &Server{Store: db, Config: current, Weather: weather.New(""), templates: t, pending: map[[32]byte]transaction{}, now: time.Now, limiter: auth.NewLimiter(), logins: map[[32]byte]ceremony{}, registrations: map[[32]byte]ceremony{}, ambient: map[string]string{}, lastGroups: map[string]string{}, opening: map[string]chan struct{}{}, pageSlots: make(chan struct{}, pageFetches)}
+	pages := fetch.New(nil)
+	s.FetchPage = func(ctx context.Context, link string) (string, error) { return gather.PageText(ctx, pages, link) }
 	switch cfg.AuthMode() {
 	case config.AuthOIDC:
 		return s, s.discover(ctx, clientSecret)

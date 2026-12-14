@@ -5,23 +5,15 @@ any agent, or none. What exists today: gathering and source checks in an isolate
 worker, drafting with OpenAI-compatible models or Claude, the draft and review
 protocol over HTTP, MCP and signed webhooks, edition schemas v1 and v2, coverage
 lean, web push, an optional audio edition, and an installable, offline-capable
-reader with a reading view for stories the worker kept the text of. How it is built is in
+reader with a reading view that uses the worker's copy of a story, or fetches
+the page on its first open when the worker kept none. How it is built is in
 [design.md](design.md).
 
 Planned work keeps the existing boundaries: model calls and web fetching stay in
-the worker, fetched text stays data, facts come from code, and the edition contract
+the worker (the reader's guarded fetch on first open is the one exception), fetched text stays data, facts come from code, and the edition contract
 and stored data keep the [upgrade promise](upgrading.md).
 
 ## Next
-
-- **Fetch on first open** (decided by the maintainer, 2026-12-14: the server
-  fetches on first open). When the gathering worker kept no snapshot of a story,
-  the server fetches the page once, the first time a reader opens the reading
-  view, through the guarded client that never follows private addresses, and
-  keeps the text with the edition for the paper's `retention_days`, like a
-  worker snapshot. The reader's place stays per device (decided 2026-12-14).
-
-## Queued after fetch on first open
 
 In this order (maintainer, 2026-12-14):
 
@@ -30,6 +22,11 @@ In this order (maintainer, 2026-12-14):
 2. More looks, each a stylesheet over shared tokens.
 3. NewsAPI and GNews as optional sources. Both need keys and may have paid
    tiers; using a paid tier waits for the maintainer.
+
+Fetch on first open (decided by the maintainer on 2026-12-14) has shipped: the
+server fetches a story's page once, through the guarded client, and keeps it
+with the paper's snapshots. The reader's place stays per device (decided
+2026-12-14).
 
 ## Decided, no change planned
 

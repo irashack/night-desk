@@ -47,7 +47,15 @@ type Server struct {
 	Audio *Audio `json:"audio,omitempty"`
 	// Metrics, when set, serves usage counts (Prometheus) on its own address.
 	Metrics *Metrics `json:"metrics,omitempty"`
+	// FetchOnOpen, unless false, lets the reader fetch a story's page the
+	// first time a reader opens its reading view, when the gathering worker
+	// kept no copy, through the guarded client (public addresses only).
+	FetchOnOpen *bool `json:"fetch_on_open,omitempty"`
 }
+
+// FetchesOnOpen reports whether the reader fetches pages on first open; the
+// default is yes.
+func (s Server) FetchesOnOpen() bool { return s.FetchOnOpen == nil || *s.FetchOnOpen }
 
 // Metrics serves GET /metrics: counts of what readers opened, their feedback
 // and audio plays, per paper, with no reader identities.

@@ -32,6 +32,10 @@ func TestParagraphs(t *testing.T) {
 
 func TestReadingView(t *testing.T) {
 	f := setup(t)
+	// With fetch on first open off, a story without a snapshot keeps only its
+	// link (TestFetchOnOpen covers the default).
+	off := false
+	f.cfg.Server.FetchOnOpen = &off
 	const date = "2026-10-28"
 	f.publish(t, f.a, date, sampleEdition(), nil)
 	fetched := time.Date(2026, 10, 28, 4, 30, 0, 0, time.UTC)

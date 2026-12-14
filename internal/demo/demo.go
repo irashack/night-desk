@@ -49,6 +49,10 @@ type Options struct {
 	// Out receives the line naming the reader's address; Log the rest.
 	Out io.Writer
 	Log *slog.Logger
+	// FetchPage, when set, stands in for the server's fetch on first open
+	// (previews of the reading view). Otherwise the demo never fetches: its
+	// links name invented .example sites.
+	FetchPage func(ctx context.Context, link string) (string, error)
 }
 
 // Run serves the demo until ctx ends.
@@ -80,6 +84,9 @@ func Run(ctx context.Context, o Options) error {
 		base = "http://localhost:" + port
 	}
 	cfg := demoConfig(base, dir)
+	if o.FetchPage != nil {
+		cfg.Server.FetchOnOpen = nil
+	}
 	current := func() *config.Config { return cfg }
 
 	db, err := store.Open(dir)
@@ -99,6 +106,7 @@ func Run(ctx context.Context, o Options) error {
 		return err
 	}
 	readerServer.Editorial = desk
+	readerServer.FetchPage = o.FetchPage
 	readerServer.Banner = Banner
 	readerServer.NoBanner = o.NoBanner
 	if readerServer.Push, err = push.LoadKey(dir); err != nil {
@@ -148,6 +156,8 @@ func loopback(addr net.Addr) string {
 	return net.JoinHostPort(host, port)
 }
 
+var noFetch = false
+
 func demoConfig(base, dir string) *config.Config {
 	lat, lon := 42.4406, -76.4966
 	return &config.Config{
@@ -158,7 +168,8 @@ func demoConfig(base, dir string) *config.Config {
 			SessionLifetime: "720h",
 			// No sign-in: the demo holds no keys and fetches nothing, and
 			// anyone who reaches it may look around.
-			Auth: config.Auth{Mode: config.AuthNone, None: config.NoneAuth{AcknowledgePublicAccess: true}},
+			Auth:        config.Auth{Mode: config.AuthNone, None: config.NoneAuth{AcknowledgePublicAccess: true}},
+			FetchOnOpen: &noFetch,
 		},
 		Papers: []config.Paper{{
 			ID:       "ledger",

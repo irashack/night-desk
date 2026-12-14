@@ -29,8 +29,10 @@ type itemView struct {
 	Opinions []opinionView
 	Later    []followUp
 	// Read is the reading view's address when the paper holds the story's
-	// text; empty means only the link to the outlet.
-	Read string
+	// text or will fetch it on first open (FetchOnOpen); empty means only the
+	// link to the outlet.
+	Read        string
+	FetchOnOpen bool
 	// Provenance is what the source checks found when the edition was
 	// published; nil when no record remains.
 	Provenance *provenanceView
@@ -313,6 +315,10 @@ func (s *Server) editionView(r *http.Request, date string) (view, error) {
 	if err != nil {
 		return v, err
 	}
+	unfetchable, err := s.Store.UnfetchableLinks(r.Context(), scope, links)
+	if err != nil {
+		return v, err
+	}
 	checks, err := s.provenance(r.Context(), scope, date, ed, paperZone(v.Paper.Timezone), v.Paper.RetentionDays)
 	if err != nil {
 		return v, err
@@ -328,6 +334,8 @@ func (s *Server) editionView(r *http.Request, date string) (view, error) {
 				iv := itemView{Item: it, Image: images[it.ID], Date: date, Up: feedback[it.ID].Vote == "up", Down: feedback[it.ID].Vote == "down", Saved: feedback[it.ID].Saved, Later: later[it.ID]}
 				if readable[it.URL] {
 					iv.Read = v.Base + "/read/" + date + "/" + it.ID
+				} else if !unfetchable[it.URL] && s.fetchable(it.URL) {
+					iv.Read, iv.FetchOnOpen = v.Base+"/read/"+date+"/"+it.ID, true
 				}
 				if coverage != nil {
 					if bar, ok := coverage.Items[it.ID]; ok {
