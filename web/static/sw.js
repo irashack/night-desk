@@ -19,8 +19,11 @@ async function putShell(cache, req, res) {
   }
   await cache.put(req, res);
 }
+// A server error, timeout or rate limit says nothing about access, so the
+// saved paper stays; a refusal, redirect or signed-out page clears it.
+const transient = (status) => status >= 500 || status === 408 || status === 429;
 async function saveLatest(response, revision) {
-  if (revision !== generation) return;
+  if (revision !== generation || transient(response.status)) return;
   const text = await response.clone().text();
   const owner = text.match(/<meta name="offline-owner" content="([A-Za-z0-9_-]+)">/)?.[1];
   const date = text.match(/data-date="(\d{4}-\d{2}-\d{2})"/)?.[1];
@@ -78,9 +81,8 @@ self.addEventListener('fetch', (event) => {
   const network = fetch(req);
   event.waitUntil(network.then((res) => { const copy = res.clone(); return serial(async () => {
     if (url.pathname === '/') await saveLatest(copy, revision);
-    // A refusal or redirect may mean access ended (an unmapped reader gets
-    // 404); a server error says nothing about it, so the saved copy stays.
-    else if (res.redirected || (!res.ok && res.status < 500)) await clearPaper();
+    // A refusal or redirect may mean access ended (an unmapped reader gets 404).
+    else if (res.redirected || (!res.ok && !transient(res.status))) await clearPaper();
   }); }).catch(() => {}));
   event.respondWith(network.catch(async () => {
     const cached = await (await caches.open(PAPER)).match(url.pathname);
