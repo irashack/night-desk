@@ -14,20 +14,30 @@ and stored data keep the [upgrade promise](upgrading.md).
 
 ## Next
 
-- **Fetch on first open:** when the gathering worker kept no snapshot of a story,
-  the reading view offers only the original link. Whether the server should instead
-  fetch the page on first open, through the guarded client that never follows
-  private addresses, is an open product decision: it would be new outbound traffic
-  from the server.
+- **Fetch on first open** (decided by the maintainer, 2026-12-14: the server
+  fetches on first open). When the gathering worker kept no snapshot of a story,
+  the server fetches the page once, the first time a reader opens the reading
+  view, through the guarded client that never follows private addresses, and
+  keeps the text with the edition for the paper's `retention_days`, like a
+  worker snapshot. The reader's place stays per device (decided 2026-12-14).
+
+## Queued after fetch on first open
+
+In this order (maintainer, 2026-12-14):
+
+1. A reader with several papers of their own (group papers already give a reader
+   several shared papers, with a switcher).
+2. More looks, each a stylesheet over shared tokens.
+3. NewsAPI and GNews as optional sources. Both need keys and may have paid
+   tiers; using a paid tier waits for the maintainer.
+
+## Decided, no change planned
+
+- The default deadline policy stays `hold` (maintainer, 2026-12-14).
+  `publish-unreviewed` remains an opt-in per paper.
 
 ## Later
 
-- A reader with several papers of their own (group papers already give a reader
-  several shared papers, with a switcher).
-- More looks, each a stylesheet over shared tokens.
-- NewsAPI and GNews as optional sources, if feeds prove thin.
-- A default deadline policy other than `hold`, if experience with unattended
-  papers shows `publish-unreviewed` is the better default.
 - The section editor's history: the paper already keeps 50 numbered editorial
   revisions with restore, and sections have `required`, `find_sources` and `lean`
   flags, but `/sections` shows neither; an undo or recent-changes panel and the
@@ -35,6 +45,8 @@ and stored data keep the [upgrade promise](upgrading.md).
 - One gathering worker for several papers: one process looping over several
   worker keys, sharing its models and host cool-off, instead of one container
   per paper.
+- The markets box in a section of the operator's choice; today it shows only in a
+  section keyed `economy`, which standalone papers do not have.
 - `nightdesk accounts role` (make an account an administrator or a reader without
   the web page) and `nightdesk key rotate` (issue a matching key, revoke the old).
 
