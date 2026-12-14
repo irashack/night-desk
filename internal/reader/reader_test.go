@@ -676,6 +676,42 @@ func TestBoxes(t *testing.T) {
 	}
 }
 
+// A weather service that hangs does not hold up the page: the box is left out
+// rather than waiting on the forecast.
+func TestSlowWeatherDoesNotDelayPage(t *testing.T) {
+	f := setup(t)
+	f.cfg.Papers[0].Boxes = config.Boxes{Weather: true}
+	f.publish(t, f.a, "2026-10-27", sampleEdition(), nil)
+	network := testhttp.New()
+	release := make(chan struct{})
+	srv := network.Server(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	defer close(release)
+	f.s.Weather = weather.New(srv.URL)
+	f.s.Weather.HTTP.Transport = network.Transport()
+	f.signIn(t, "").Body.Close()
+	for i := range 3 {
+		start := time.Now()
+		r := f.get(t, "/")
+		html := body(t, r)
+		took := time.Since(start)
+		if r.StatusCode != 200 || strings.Contains(html, "mph") {
+			t.Fatalf("render %d: status %d", i, r.StatusCode)
+		}
+		// The first render may wait FirstWait for a first forecast; none
+		// waits for the fetch itself, which here would take five seconds.
+		if limit := f.s.Weather.FirstWait + time.Second; took > limit {
+			t.Fatalf("render %d took %v with the weather service hanging", i, took)
+		}
+	}
+}
+
 // The CSP's style-src 'self' blocks inline styles, so the signed-out page must
 // load its styles from a static file the reader serves.
 func TestSignInPageStylesAllowedByCSP(t *testing.T) {

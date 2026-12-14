@@ -612,8 +612,11 @@ a server-side revocation until they reconnect. Avoid installing personal papers 
 a shared browser profile.
 
 The optional `place` label appears in the dateline. Sun and solunar events use the
-paper's coordinates and timezone. Weather is optional, cached hourly and omitted
-when Open-Meteo is unavailable (a request waits at most five seconds).
+paper's coordinates and timezone. Weather is optional and cached hourly. Pages
+never wait on Open-Meteo: a stale forecast is served while it refreshes in the
+background, and the last forecast is kept when Open-Meteo is unavailable. Only the
+first page after the server starts waits, at most 200 ms, for a first forecast;
+without one the box is omitted.
 
 The app icons are generated from the SVG sources in `web/brand` with
 `go run ./web/icon-gen`; see [the brand guide](brand/README.md).

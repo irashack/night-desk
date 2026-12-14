@@ -57,9 +57,33 @@ func TestForecastCache(t *testing.T) {
 		e.until = time.Now().Add(-time.Second)
 	}
 	c.mu.Unlock()
-	_ = c.Forecast(context.Background(), "a", 41.8781, -87.6298, "America/Chicago", "2026-10-27", false)
+	if d := c.Forecast(context.Background(), "a", 41.8781, -87.6298, "America/Chicago", "2026-10-27", false); d == nil {
+		t.Fatal("stale forecast not served while it refreshes")
+	}
+	waitIdle(t, c)
 	if calls.Load() != 3 {
 		t.Fatal("cache did not expire")
+	}
+}
+
+// waitIdle waits for c's background fetches to finish.
+func waitIdle(t *testing.T, c *Client) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c.mu.Lock()
+		busy := false
+		for _, e := range c.cache {
+			busy = busy || e.loading != nil
+		}
+		c.mu.Unlock()
+		if !busy {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("background fetch did not finish")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 func TestFailureAndTimeout(t *testing.T) {
@@ -97,8 +121,15 @@ func TestFailureAndTimeout(t *testing.T) {
 		})
 	}
 	network := testhttp.New()
-	srv := network.Server(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	release := make(chan struct{})
+	srv := network.Server(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
 	defer srv.Close()
+	defer close(release)
 	c := New(srv.URL)
 	c.HTTP.Transport = network.Transport()
 	if c.HTTP.Timeout != 5*time.Second {
@@ -130,5 +161,97 @@ func TestForecastMetric(t *testing.T) {
 	// Metric and imperial are cached apart.
 	if strings.Join(units, " ") != "celsius/kmh fahrenheit/mph" {
 		t.Fatal(units)
+	}
+}
+
+// A slow or failing refresh never holds up a caller: the last forecast is
+// served at once while the refresh runs, and kept when it fails.
+func TestSlowRefreshServesLastForecast(t *testing.T) {
+	network := testhttp.New()
+	var mode atomic.Int32 // 0 serves forecast, 1 is slow then fails, 2 serves an update
+	release := make(chan struct{})
+	srv := network.Server(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch mode.Load() {
+		case 1:
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		case 2:
+			_, _ = w.Write([]byte(strings.Replace(forecast, "[78]", "[80]", 1)))
+		default:
+			_, _ = w.Write([]byte(forecast))
+		}
+	}))
+	defer srv.Close()
+	c := New(srv.URL)
+	c.HTTP.Transport = network.Transport()
+	get := func() (*Day, time.Duration) {
+		start := time.Now()
+		d := c.Forecast(context.Background(), "a", 0, 0, "UTC", "2026-10-27", false)
+		return d, time.Since(start)
+	}
+	expire := func() {
+		c.mu.Lock()
+		for _, e := range c.cache {
+			e.until = time.Now().Add(-time.Second)
+		}
+		c.mu.Unlock()
+	}
+	if d, _ := get(); d == nil || d.High != 78 {
+		t.Fatal("first forecast", d)
+	}
+
+	mode.Store(1)
+	expire()
+	for range 3 {
+		// The refresh is still waiting on the server.
+		if d, took := get(); d == nil || d.High != 78 || took > 100*time.Millisecond {
+			t.Fatalf("stale forecast %v after %v while a refresh hangs", d, took)
+		}
+	}
+	close(release)
+	waitIdle(t, c)
+	if d, took := get(); d == nil || d.High != 78 || took > 100*time.Millisecond {
+		t.Fatalf("last forecast %v after %v once a refresh failed", d, took)
+	}
+
+	mode.Store(2)
+	expire()
+	get()
+	waitIdle(t, c)
+	if d, _ := get(); d == nil || d.High != 80 {
+		t.Fatal("refreshed forecast not served", d)
+	}
+}
+
+// With nothing cached yet, a caller waits at most FirstWait; the forecast
+// lands in the cache for the next one.
+func TestSlowFirstFetchWaitsOnlyBriefly(t *testing.T) {
+	network := testhttp.New()
+	release := make(chan struct{})
+	srv := network.Server(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+		_, _ = w.Write([]byte(forecast))
+	}))
+	defer srv.Close()
+	c := New(srv.URL)
+	c.HTTP.Transport = network.Transport()
+	c.FirstWait = 20 * time.Millisecond
+	start := time.Now()
+	if d := c.Forecast(context.Background(), "a", 0, 0, "UTC", "2026-10-27", false); d != nil {
+		t.Fatal("forecast before the service answered", d)
+	}
+	if took := time.Since(start); took > 300*time.Millisecond {
+		t.Fatal("first request held for", took)
+	}
+	close(release)
+	waitIdle(t, c)
+	if d := c.Forecast(context.Background(), "a", 0, 0, "UTC", "2026-10-27", false); d == nil || d.High != 78 {
+		t.Fatal("background fetch not cached", d)
 	}
 }
