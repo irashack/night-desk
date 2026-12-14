@@ -195,3 +195,93 @@ func TestEmptyOutcomeNeedsLateLease(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Drafting attempts and publication attempts are counted apart: two failed
+// late drafts after a missed deadline must not use up the attempts the
+// scheduler needs to publish the third, valid one.
+func TestLateDraftAfterFailedAttemptsPublishes(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		name := "same process"
+		if restart {
+			name = "restarted scheduler"
+		}
+		t.Run(name, func(t *testing.T) {
+			db := database(t, t.TempDir())
+			defer db.Close()
+			s := scope(t, db)
+			p := paper()
+			p.AgentRole = "none"
+			now := at("2026-10-30T12:00:00Z")
+			sched := runner(db, p, &now)
+			sched.Tick(ctx)
+			limits := store.DraftBudget{MaxCalls: 9, MaxTokens: 9000}
+			for attempt := 1; attempt <= store.MaxRunAttempts; attempt++ {
+				lease, err := db.ClaimLateDraftRun(ctx, s, "2026-10-30", limits, now)
+				if err != nil {
+					t.Fatal("claim", attempt, err)
+				}
+				if attempt < store.MaxRunAttempts {
+					if _, err = db.ReportDraftRun(ctx, s, "2026-10-30", lease.ID, "worker", "failed", store.DraftSpend{Calls: 1, Tokens: 100}, 0, nil, now); err != nil {
+						t.Fatal(err)
+					}
+				} else if _, err = db.ReportDraftRun(ctx, s, "2026-10-30", lease.ID, "worker", "submitted", store.DraftSpend{Calls: 1, Tokens: 100}, 0, body(), now); err != nil {
+					t.Fatal(err)
+				}
+				if restart {
+					sched = runner(db, p, &now)
+				}
+				for range 3 {
+					now = now.Add(10 * time.Minute)
+					sched.Tick(ctx)
+				}
+				run, err := db.EnsureRun(ctx, p.ID, "2026-10-30")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if attempt < store.MaxRunAttempts && (run.State != "missed" || run.Attempts != 1) {
+					t.Fatal("a failed late draft must leave the day open without using a publication attempt", attempt, run)
+				}
+			}
+			if _, err := db.Edition(ctx, s, "2026-10-30"); err != nil {
+				run, _ := db.EnsureRun(ctx, p.ID, "2026-10-30")
+				t.Fatal("the valid late draft must publish", run, err)
+			}
+		})
+	}
+}
+
+// A failed on-time drafting attempt before the deadline uses no publication
+// attempt either; the deadline still evaluates the later, valid draft.
+func TestFailedDraftBeforeDeadlineKeepsPublicationAttempts(t *testing.T) {
+	db := database(t, t.TempDir())
+	defer db.Close()
+	s := scope(t, db)
+	p := paper()
+	p.AgentRole = "none"
+	now := at("2026-10-30T10:30:00Z")
+	sched := runner(db, p, &now)
+	limits := store.DraftBudget{MaxCalls: 9, MaxTokens: 9000}
+	for attempt := 1; attempt <= store.MaxRunAttempts; attempt++ {
+		lease, err := db.ClaimDraftRun(ctx, s, "2026-10-30", limits, now)
+		if err != nil {
+			t.Fatal("claim", attempt, err)
+		}
+		outcome, b := "failed", body()
+		if attempt < store.MaxRunAttempts {
+			b = nil
+		} else {
+			outcome = "submitted"
+		}
+		if _, err = db.ReportDraftRun(ctx, s, "2026-10-30", lease.ID, "worker", outcome, store.DraftSpend{Calls: 1, Tokens: 100}, 0, b, now); err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(10 * time.Minute)
+		sched.Tick(ctx)
+	}
+	now = at("2026-10-30T11:31:00Z")
+	sched.Tick(ctx)
+	if _, err := db.Edition(ctx, s, "2026-10-30"); err != nil {
+		run, _ := db.EnsureRun(ctx, p.ID, "2026-10-30")
+		t.Fatal("the valid draft must publish at the deadline", run, err)
+	}
+}
