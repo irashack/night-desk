@@ -151,9 +151,19 @@ func (s *Scheduler) paper(ctx context.Context, p config.Paper, date string, due 
 	if live, err := s.Store.LiveDraftLease(ctx, p.ID, date, s.now()); err != nil || live {
 		return err
 	}
-	if run.State == "missed" {
+	// After a missed deadline the policy waits for a late draft with a body.
+	// A late lease that ended without one (failed, or expired) returns the run
+	// to missed without spending a publication attempt: drafting retries are
+	// bounded by their own count, so a valid draft after failed ones is still
+	// published. Only a reopened run is "drafting" with an attempt behind it,
+	// since ordinary claims close at the deadline.
+	reopened := run.State == "drafting" && run.Attempts > 0
+	if run.State == "missed" || reopened {
 		d, err := s.Store.RunDraft(ctx, p.ID, date)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && (d.Body == nil || d.State != "drafted" && d.State != "in_review") {
+			if reopened {
+				return s.Store.NoDeadlineDraft(ctx, p.ID, date)
+			}
 			return nil
 		}
 		if err != nil {
