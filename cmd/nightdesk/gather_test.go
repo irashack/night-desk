@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGatherCommand(t *testing.T) {
@@ -78,5 +79,27 @@ func TestGatherWorkerConfig(t *testing.T) {
 	errOut.Reset()
 	if code := run(args, &out, &errOut); code != 1 || reads != 3 || strings.Contains(errOut.String(), "private-provider-key") {
 		t.Fatal(code, reads, errOut.String())
+	}
+}
+
+func TestNextGather(t *testing.T) {
+	now := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name     string
+		deferred int
+		opens    time.Time
+		wait     time.Duration
+		draft    bool
+	}{
+		{"no drafting window", 0, time.Time{}, 30 * time.Minute, false},
+		{"window after the interval", 0, now.Add(time.Hour), 30 * time.Minute, false},
+		{"window inside the interval", 0, now.Add(10 * time.Minute), 10 * time.Minute, true},
+		{"window opened while drafting", 0, now.Add(-time.Second), 0, true},
+		{"pass cut short", 3, time.Time{}, 0, false},
+	} {
+		wait, draft := nextGather(30*time.Minute, tc.deferred, tc.opens, now)
+		if wait != tc.wait || draft != tc.draft {
+			t.Errorf("%s: wait %v draft %v, want %v %v", tc.name, wait, draft, tc.wait, tc.draft)
+		}
 	}
 }

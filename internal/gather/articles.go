@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -64,13 +65,19 @@ type hostState struct {
 	until    time.Time
 }
 
-// articles fetches and extracts one run's articles.
+// articles fetches and extracts one run's articles. Its methods may run
+// concurrently: mu guards the retry budget, health counts, per-host slots and
+// the worker's host state.
 type articles struct {
-	w         *Worker
-	client    *http.Client
-	allow     fetch.Allow
+	w       *Worker
+	client  *http.Client
+	allow   fetch.Allow
+	perHost int
+
+	mu        sync.Mutex
 	retryLeft time.Duration
 	health    map[string]*HostHealth
+	slots     map[string]chan struct{}
 }
 
 func (w *Worker) articles(client *http.Client, allow fetch.Allow) *articles {
@@ -85,7 +92,11 @@ func (w *Worker) articles(client *http.Client, allow fetch.Allow) *articles {
 			delete(w.hosts, host)
 		}
 	}
-	return &articles{w: w, client: client, allow: allow, retryLeft: runRetryBudget, health: map[string]*HostHealth{}}
+	perHost := w.PerHost
+	if perHost <= 0 {
+		perHost = DefaultPerHost
+	}
+	return &articles{w: w, client: client, allow: allow, perHost: perHost, retryLeft: runRetryBudget, health: map[string]*HostHealth{}, slots: map[string]chan struct{}{}}
 }
 
 func hostOf(link string) string {
@@ -96,6 +107,7 @@ func hostOf(link string) string {
 	return strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
 }
 
+// hostHealth is called with mu held.
 func (a *articles) hostHealth(host string) *HostHealth {
 	h := a.health[host]
 	if h == nil {
@@ -106,8 +118,15 @@ func (a *articles) hostHealth(host string) *HostHealth {
 }
 
 // read fetches link with bounded, status-aware retries and the host cool-off.
+// It holds one of the host's slots while it fetches and waits to retry.
 func (a *articles) read(ctx context.Context, link string) ([]byte, string, error) {
 	host := hostOf(link)
+	release, err := a.acquire(ctx, host)
+	if err != nil {
+		return nil, "", err
+	}
+	defer release()
+	a.mu.Lock()
 	h, state := a.hostHealth(host), a.w.hosts[host]
 	if state == nil {
 		state = &hostState{}
@@ -115,13 +134,17 @@ func (a *articles) read(ctx context.Context, link string) ([]byte, string, error
 	}
 	if a.w.now().Before(state.until) {
 		h.CooledOff++
+		a.mu.Unlock()
 		return nil, "", errCoolingOff
 	}
+	a.mu.Unlock()
 	for attempt := 1; ; attempt++ {
 		page, final, err := fetch.Read(ctx, a.client, link, MaxArticleBytes)
+		a.mu.Lock()
 		if err == nil {
 			state.failures = 0
 			h.OK++
+			a.mu.Unlock()
 			return page, final, nil
 		}
 		var status *fetch.StatusError
@@ -132,9 +155,11 @@ func (a *articles) read(ctx context.Context, link string) ([]byte, string, error
 		}
 		if retry && attempt < articleAttempts && delay <= retryCap && delay <= a.retryLeft && ctx.Err() == nil {
 			a.retryLeft -= delay
+			a.mu.Unlock()
 			if a.w.sleep(ctx, delay) == nil {
 				continue
 			}
+			a.mu.Lock()
 		}
 		switch {
 		case errors.Is(err, fetch.ErrTooLarge):
@@ -151,6 +176,7 @@ func (a *articles) read(ctx context.Context, link string) ([]byte, string, error
 		if state.failures++; state.failures >= coolOffFailures {
 			state.failures, state.until = 0, a.w.now().Add(coolOffPeriod)
 		}
+		a.mu.Unlock()
 		return nil, "", err
 	}
 }
@@ -159,24 +185,27 @@ func (a *articles) read(ctx context.Context, link string) ([]byte, string, error
 // version, and keeps the first usable text. When none is usable it keeps any
 // Readability text, as before fallbacks existed.
 func (a *articles) extract(ctx context.Context, final string, page []byte) (title, text string) {
+	count := func(field *int) { a.mu.Lock(); *field++; a.mu.Unlock() }
+	a.mu.Lock()
 	h := a.hostHealth(hostOf(final))
+	a.mu.Unlock()
 	title, text, err := a.w.Extractor.Extract(final, page)
 	if err != nil {
 		title, text = "", ""
 	}
 	if usable(text) {
-		h.Readability++
+		count(&h.Readability)
 		return title, text
 	}
 	if body := jsonLDBody(page); usable(body) {
-		h.JSONLD++
+		count(&h.JSONLD)
 		return title, body
 	}
 	// An AMP link on a public page never reaches an approved private service.
 	if amp := ampURL(final, page); amp != "" && a.allow.Reached(final, amp) {
 		if ampPage, ampFinal, err := a.read(ctx, amp); err == nil {
 			if ampTitle, ampText, err := a.w.Extractor.Extract(ampFinal, ampPage); err == nil && usable(ampText) {
-				h.AMP++
+				count(&h.AMP)
 				if title == "" {
 					title = ampTitle
 				}
@@ -185,7 +214,7 @@ func (a *articles) extract(ctx context.Context, final string, page []byte) (titl
 		}
 	}
 	if plain(text) != "" {
-		h.Readability++
+		count(&h.Readability)
 	}
 	return title, text
 }

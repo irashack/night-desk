@@ -22,7 +22,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/irashack/night-desk/internal/byline"
 	"github.com/irashack/night-desk/internal/candidate"
 	"github.com/irashack/night-desk/internal/config"
 	"github.com/irashack/night-desk/internal/fetch"
@@ -55,6 +54,17 @@ type Paper struct {
 	FoundSources  []store.SectionSources `json:"found_sources"`
 	// Locale steers news searches; see config.Paper.Locale.
 	Locale string `json:"locale"`
+	// The drafting schedule: a run starts no new fetches once this worker's
+	// drafting window opens.
+	AgentRole string  `json:"agent_role"`
+	Deadline  *string `json:"deadline"`
+	DraftLead string  `json:"draft_lead"`
+	Timezone  string  `json:"timezone"`
+}
+
+// schedule is the paper's drafting schedule.
+func (p Paper) schedule() config.Paper {
+	return config.Paper{AgentRole: p.AgentRole, Deadline: p.Deadline, DraftLead: p.DraftLead, Timezone: p.Timezone}
 }
 
 // NewsLocale is the paper's locale and region for news searches.
@@ -73,8 +83,17 @@ type Worker struct {
 	Resolve func(context.Context, *http.Client, string) (string, error)
 	Groups  func([]string) [][]int
 
+	// Concurrency bounds how many articles a run fetches at once and PerHost
+	// how many of those share a host; zero means DefaultConcurrency and
+	// DefaultPerHost.
+	Concurrency, PerHost int
+
 	// hosts keeps article hosts' cool-off state across runs of this process.
 	hosts map[string]*hostState
+	// snapshots are the usable article snapshots this process has stored, by
+	// the feed link that led to them; a run keeps those whose item it still saw.
+	snapshots map[string]*snapshot
+
 	now   func() time.Time
 	sleep func(context.Context, time.Duration) error
 }
@@ -85,6 +104,12 @@ type Result struct {
 	Dropped map[string]int
 	// Health counts article fetches by host, sorted by host.
 	Health []HostHealth
+	// Deferred counts feed items left for the next run because this worker's
+	// drafting window opened first.
+	Deferred int
+	// DraftOpens is when this worker's drafting window next opens, if later
+	// than the end of the run; zero when it is open or the worker never drafts.
+	DraftOpens time.Time
 }
 
 func New(server, key string, extractor Extractor) (*Worker, error) {
@@ -139,12 +164,19 @@ func (w *Worker) request(ctx context.Context, method, path string, body []byte, 
 	return nil
 }
 
+// RunOnce gathers every configured source once. If this worker's drafting
+// window opens during the run, it starts no new feed, Google News resolve or
+// article fetch after that, so drafting need not wait for the whole pass: what
+// it gathered by then is stored as usual, and the rest is counted in
+// Result.Deferred for the next run.
 func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 	result := Result{Dropped: map[string]int{}}
 	var p Paper
 	if err := w.request(ctx, "GET", "/api/v1/paper", nil, &p); err != nil {
 		return result, err
 	}
+	stop := draftWindowOpens(p.schedule(), w.now())
+	result.DraftOpens = stop
 	var ratings struct {
 		Outlets []lean.Outlet `json:"outlets"`
 	}
@@ -166,6 +198,9 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 	filter := newFilter(p.Filters)
 	fetcher := w.articles(client, fetch.Allow(p.Gather.AllowPrivate))
 	list := []candidate.Candidate{}
+	jobs := []*job{}
+	// Stored snapshots whose items were seen but left for the next run.
+	kept := map[string]*snapshot{}
 	attempted := 0
 	feedCache := map[string]*gofeed.Feed{}
 	// Where each feed was finally served from, after redirects: its items are
@@ -197,6 +232,9 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 				continue
 			}
 			feed, exists := feedCache[feedURL]
+			if !exists && w.past(stop) {
+				continue
+			}
 			if !exists {
 				b, final, err := fetch.Read(ctx, client, feedURL, MaxFeedBytes)
 				feedFinal[feedURL] = final
@@ -229,11 +267,18 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 					result.Dropped[rule]++
 					continue
 				}
+				if w.past(stop) {
+					result.Deferred++
+					if s := w.snapshots[link]; s != nil {
+						kept[link] = s
+					}
+					continue
+				}
 				attempted++
 				resolved := true
 				parsed, _ := url.Parse(link)
 				if isGoogleNews(link) {
-					target, err := w.Resolve(ctx, client, link)
+					target, err := w.resolve(ctx, client, link)
 					if err != nil || !validURL(target) {
 						resolved = false
 					} else {
@@ -290,70 +335,95 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 				if resolved && !fetcher.allow.Reached(source, link) {
 					resolved = false
 				}
+				j := &job{c: c, original: original, link: link, feed: feedURL}
 				if resolved {
-					page, final, err := fetcher.read(ctx, link)
-					if err == nil {
-						final = normalizeURL(final)
-						if final != link {
-							c.Aliases = append(c.Aliases, link)
-						}
-						c.CanonicalURL = canonicalURL(final, page)
-						if c.CanonicalURL != final {
-							c.Aliases = append(c.Aliases, final)
-						}
-						title, text := fetcher.extract(ctx, final, page)
-						c.Text = capText(plainText(text), 200*1024)
-						if c.Text != "" {
-							c.State = "ok"
-							if title = plain(title); title != "" {
-								c.Title = title
-							}
-						}
-						for _, author := range byline.FromHTML(page) {
-							if author = plain(author); author != "" {
-								c.Byline = append(c.Byline, author)
-							}
-						}
+					// A page already stored is not downloaded again.
+					if s := w.snapshots[original]; s != nil && s.link == link {
+						j.snap = s
+					} else {
+						j.fetch = true
 					}
 				}
-				c.Title = capText(c.Title, 1000)
-				c.Outlet = capText(c.Outlet, 200)
-				if len(c.Byline) > 32 {
-					c.Byline = c.Byline[:32]
-				}
-				for i := range c.Byline {
-					c.Byline[i] = capText(c.Byline[i], 200)
-				}
-				c.Repeat = recent[c.CanonicalURL] || recent[original] || recent[link]
-				for _, alias := range c.Aliases {
-					c.Repeat = c.Repeat || recent[alias]
-				}
-				if len(candidate.Validate(c)) > 0 {
-					continue
-				}
-				if c.State == "unavailable" {
-					result.Unavailable++
-				}
-				// A paper has one immutable snapshot per canonical URL, even if several
-				// sections monitor the same feed. The first configured section wins.
-				duplicate := false
-				for i := range list {
-					if list[i].CanonicalURL == c.CanonicalURL {
-						list[i].Aliases = append(list[i].Aliases, c.Aliases...)
-						if original != c.CanonicalURL {
-							list[i].Aliases = append(list[i].Aliases, original)
-						}
-						duplicate = true
-						break
-					}
-				}
-				if !duplicate {
-					list = append(list, c)
-					if inherited {
-						placed[key]++
-					}
+				jobs = append(jobs, j)
+				if inherited {
+					placed[key]++
 				}
 			}
+		}
+	}
+	// Articles are fetched together, then assembled in feed order, so the
+	// result does not depend on which page arrived first.
+	deferred := map[*job]bool{}
+	for _, j := range fetcher.fetchAll(ctx, jobs, w.Concurrency, stop) {
+		deferred[j] = true
+		result.Deferred++
+		if s := w.snapshots[j.original]; s != nil {
+			kept[j.original] = s
+		}
+	}
+	stored := map[string]*snapshot{}
+	for _, j := range jobs {
+		if deferred[j] {
+			continue
+		}
+		c, original, link := j.c, j.original, j.link
+		if s := j.snap; s != nil {
+			if s.final != link {
+				c.Aliases = append(c.Aliases, link)
+			}
+			c.CanonicalURL = s.canonical
+			if c.CanonicalURL != s.final {
+				c.Aliases = append(c.Aliases, s.final)
+			}
+			c.FetchedAt = s.fetched
+			c.Text = s.text
+			if c.Text != "" {
+				c.State = "ok"
+				if title := plain(s.title); title != "" {
+					c.Title = title
+				}
+			}
+			for _, author := range s.byline {
+				if author = plain(author); author != "" {
+					c.Byline = append(c.Byline, author)
+				}
+			}
+		}
+		c.Title = capText(c.Title, 1000)
+		c.Outlet = capText(c.Outlet, 200)
+		if len(c.Byline) > 32 {
+			c.Byline = c.Byline[:32]
+		}
+		for i := range c.Byline {
+			c.Byline[i] = capText(c.Byline[i], 200)
+		}
+		c.Repeat = recent[c.CanonicalURL] || recent[original] || recent[link]
+		for _, alias := range c.Aliases {
+			c.Repeat = c.Repeat || recent[alias]
+		}
+		if len(candidate.Validate(c)) > 0 {
+			continue
+		}
+		if c.State == "unavailable" {
+			result.Unavailable++
+		} else {
+			stored[original] = j.snap
+		}
+		// A paper has one immutable snapshot per canonical URL, even if several
+		// sections monitor the same feed. The first configured section wins.
+		duplicate := false
+		for i := range list {
+			if list[i].CanonicalURL == c.CanonicalURL {
+				list[i].Aliases = append(list[i].Aliases, c.Aliases...)
+				if original != c.CanonicalURL {
+					list[i].Aliases = append(list[i].Aliases, original)
+				}
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
+			list = append(list, c)
 		}
 	}
 	texts := make([]string, len(list))
@@ -410,6 +480,18 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 		start = end
 		result.Candidates += len(batch)
 	}
+	// Every candidate is stored: remember their snapshots, forgetting items
+	// that have left feeds read this run.
+	for link, s := range kept {
+		stored[link] = s
+	}
+	for link, s := range w.snapshots {
+		if _, ok := stored[link]; !ok && feedCache[s.feed] == nil {
+			stored[link] = s
+		}
+	}
+	w.snapshots = stored
+	result.DraftOpens = draftWindowOpens(p.schedule(), w.now())
 	if len(result.Dropped) > 0 {
 		dropped := []map[string]any{}
 		for _, rule := range append([]string{"blocked_outlet", "blocked_keyword"}, config.IngestFilters...) {

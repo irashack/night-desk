@@ -256,7 +256,10 @@ config (`worker.yaml`, below) in the same directory:
 ```
 
 Leave out `--worker-config` to run without models. `--once` runs a single
-pass and exits; `--interval` (default `30m`) sets the time between passes.
+pass and exits; `--interval` (default `30m`) sets the time between passes. When
+the worker drafts the paper, it wakes when the drafting window opens instead of
+sleeping through it, and a pass still gathering at that moment starts no new
+fetches, stores what it has and drafts; the rest of the pass follows right after.
 `--server` must be an HTTPS origin; HTTP is accepted only on loopback
 (`localhost`, `127.0.0.1`, `::1`) for a local development server. Mount only the
 worker key, worker config and any model key or prompt files it names, read-only;
@@ -267,7 +270,10 @@ three tries each with short backoff (honoring `Retry-After` up to five seconds) 
 at most 30 seconds of waiting per run; other 4xx responses and refused addresses
 fail at once. A host with three failed articles in a row cools off for 30 minutes
 and its articles are stored as unavailable; the cool-off lives in the running
-worker, so prefer `--interval` over a fresh `--once` per run. When Readability
+worker, so prefer `--interval` over a fresh `--once` per run. Articles are fetched
+eight at a time, at most two from any one host. A page whose text was stored is not
+downloaded again while its item stays in the feed; that memory also lives in the
+running worker. When Readability
 finds under 280 characters, the worker tries the page's JSON-LD `articleBody`, then
 its AMP version. Per-host counts of outcomes, cool-offs and extraction methods
 appear in `nightdesk quality` and on the operator page.
