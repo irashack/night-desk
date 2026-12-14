@@ -74,7 +74,23 @@ func gatherCommand(args []string, out, errOut io.Writer) int {
 			options.RecordContent = draftConfig.Tracing.RecordContent
 		}
 	}
+	draft := func() error {
+		drafted, err := worker.DraftOnce(ctx, draftConfig, options, time.Now())
+		if err != nil {
+			fmt.Fprintln(errOut, err)
+		}
+		if drafted {
+			fmt.Fprintln(out, "submitted today's draft")
+		}
+		return err
+	}
+	draftFirst := false
 	for {
+		if draftFirst {
+			// The drafting window opened while the worker waited: draft from
+			// what is already gathered before the next pass.
+			draft()
+		}
 		// New sections find feeds before gathering, so this run already uses them.
 		found, findErr := worker.FindSourcesOnce(ctx, draftConfig, options, time.Now())
 		if findErr != nil {
@@ -88,20 +104,19 @@ func gatherCommand(args []string, out, errOut io.Writer) int {
 			fmt.Fprintln(errOut, err)
 		}
 		fmt.Fprintf(out, "gathered %d candidates (%d unavailable, %d feed failures)\n", result.Candidates, result.Unavailable, result.FeedFailures)
-		drafted, draftErr := worker.DraftOnce(ctx, draftConfig, options, time.Now())
-		if draftErr != nil {
-			fmt.Fprintln(errOut, draftErr)
+		if result.Deferred > 0 {
+			fmt.Fprintf(out, "drafting opened: %d items left for the next pass\n", result.Deferred)
 		}
-		if drafted {
-			fmt.Fprintln(out, "submitted today's draft")
-		}
+		draftErr := draft()
 		if *once {
 			if findErr != nil || err != nil || draftErr != nil {
 				return 1
 			}
 			return 0
 		}
-		timer := time.NewTimer(*interval)
+		var wait time.Duration
+		wait, draftFirst = nextGather(*interval, result.Deferred, result.DraftOpens, time.Now())
+		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -109,4 +124,18 @@ func gatherCommand(args []string, out, errOut io.Writer) int {
 		case <-timer.C:
 		}
 	}
+}
+
+// nextGather says how long the worker waits before its next pass, and whether
+// that pass drafts first. A pass the drafting window cut short finishes right
+// away; otherwise the worker waits its interval, or only until drafting opens,
+// and then drafts from what it already has before gathering again.
+func nextGather(interval time.Duration, deferred int, opens, now time.Time) (time.Duration, bool) {
+	if deferred > 0 {
+		return 0, false
+	}
+	if !opens.IsZero() && opens.Sub(now) < interval {
+		return max(opens.Sub(now), 0), true
+	}
+	return interval, false
 }

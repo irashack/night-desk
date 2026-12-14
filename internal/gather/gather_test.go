@@ -214,7 +214,7 @@ func TestServerValidationAndRedirectCredentials(t *testing.T) {
 }
 
 func TestWorkerAttemptLimitAndInvalidLinks(t *testing.T) {
-	hits := 0
+	var hits atomic.Int32
 	var origin string
 	mux := http.NewServeMux()
 	mux.HandleFunc("/feed", func(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +225,7 @@ func TestWorkerAttemptLimitAndInvalidLinks(t *testing.T) {
 		fmt.Fprint(w, `</channel></rss>`)
 	})
 	mux.HandleFunc("/item", func(w http.ResponseWriter, r *http.Request) {
-		hits++
+		hits.Add(1)
 		fmt.Fprint(w, `<link rel="canonical" href="/same"><p>Source</p>`)
 	})
 	site := httptest.NewServer(mux)
@@ -251,8 +251,8 @@ func TestWorkerAttemptLimitAndInvalidLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := worker.RunOnce(context.Background())
-	if err != nil || result.Candidates != 1 || hits != MaxItems || len(posted) != 1 || len(posted[0].Aliases) != 100 {
-		t.Fatal(result, err, hits, len(posted))
+	if err != nil || result.Candidates != 1 || hits.Load() != MaxItems || len(posted) != 1 || len(posted[0].Aliases) != 100 {
+		t.Fatal(result, err, hits.Load(), len(posted))
 	}
 	if problems := candidate.Validate(posted[0]); len(problems) > 0 {
 		t.Fatal(problems)

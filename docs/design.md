@@ -434,6 +434,12 @@ replace the extractor without touching the rest.
 response only; refused addresses never), with a per-run retry budget and a cool-off
 for hosts that keep failing. The cool-off lives in the worker process, because the
 worker has no database and forgetting it on restart costs at most a few more tries.
+Articles are fetched on a small pool with a per-host limit and assembled in feed
+order, so a run's result does not depend on which page arrived first. Snapshots are
+immutable on the server, so the worker remembers the pages it stored and does not
+download them again; it reposts its own copy instead, so wire grouping and aliases
+still see them. A pass stops starting fetches when the drafting window opens:
+drafting from slightly fewer candidates on time beats a complete pool late.
 
 **Web push content is opt-in per paper.** By default the server sends an empty
 push. The browser shows “Today's paper is ready” and a click opens `/push/open`,
