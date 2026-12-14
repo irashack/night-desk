@@ -51,6 +51,8 @@ func note(field, rule string) (string, bool) {
 		return fmt.Sprintf("The name “%s” in the %s is not in the source.", value, name), false
 	case "unsupported-former-title":
 		return fmt.Sprintf("The title “%s” in the %s is not in the source.", value, name), false
+	case "unsupported-quote":
+		return fmt.Sprintf("The quotation “%s” in the %s is not in the source.", value, name), false
 	case "truncated":
 		return fmt.Sprintf("The %s may be cut off.", name), false
 	}

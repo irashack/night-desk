@@ -4,7 +4,7 @@
 
 // Package sourcecheck ports MuckScraper's deterministic source checks: text
 // truncation, numbers, names, former titles, sentence counts and acronym
-// casing. Everything here is a pure function over plain strings.
+// casing, plus a quotation check of Night Desk's own. Everything here is a pure function over plain strings.
 package sourcecheck
 
 import (
@@ -27,12 +27,13 @@ const (
 	ruleUnsupportedNumber      = "unsupported-number"
 	ruleUnsupportedName        = "unsupported-name"
 	ruleUnsupportedFormerTitle = "unsupported-former-title"
+	ruleUnsupportedQuote       = "unsupported-quote"
 	ruleTruncated              = "truncated"
 )
 
 // Check compares generated prose (a summary or why) with the extracted texts of
-// its sources. It returns one warning per unsupported number, name or former
-// title, and one warning when the text looks truncated. With no usable source
+// its sources. It returns one warning per unsupported number, name, former
+// title or quotation, and one warning when the text looks truncated. With no usable source
 // text it returns nil: an unavailable source is unverified, not a failure.
 func Check(text string, sources []string) []Finding {
 	return check(text, sources, false)
@@ -67,6 +68,9 @@ func check(text string, sources []string, headline bool) []Finding {
 	}
 	for _, value := range UnsupportedFormerTitles(text, sources) {
 		findings = append(findings, Finding{Rule: ruleUnsupportedFormerTitle, Value: value, Severity: severityWarning})
+	}
+	for _, value := range UnsupportedQuotes(text, sources) {
+		findings = append(findings, Finding{Rule: ruleUnsupportedQuote, Value: value, Severity: severityWarning})
 	}
 	if reason := CutOff(text, headline); reason != "" {
 		findings = append(findings, Finding{Rule: ruleTruncated, Value: reason, Severity: severityWarning})

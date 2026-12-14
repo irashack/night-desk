@@ -79,11 +79,12 @@ func twoSigFigs(value float64) float64 {
 
 // UnsupportedNumbers returns the values in text that appear in none of the
 // source texts. Matching allows the generated value to be a two-significant-
-// figure rounding of a source value. Years are skipped: they are rarely the
-// invented figure and often appear only in a dateline the sources do not
-// repeat.
+// figure rounding of a source value. Years are skipped, judged by how they are
+// written rather than by range: they are rarely the invented figure and often
+// appear only in a dateline the sources do not repeat, but "2,000 layoffs" or
+// "cut 2000 jobs" is a count and is checked.
 func UnsupportedNumbers(text string, sources []string) []string {
-	claimed := extractNumericValues(text)
+	claimed := claimedNumericValues(text)
 	if len(claimed) == 0 {
 		return nil
 	}
@@ -107,9 +108,6 @@ func UnsupportedNumbers(text string, sources []string) []string {
 
 	var unsupported []string
 	for _, value := range claimedValues {
-		if value == math.Trunc(value) && value >= 1900 && value <= 2100 {
-			continue
-		}
 		if _, ok := supported[value]; ok {
 			continue
 		}
@@ -119,6 +117,77 @@ func UnsupportedNumbers(text string, sources []string) []string {
 		unsupported = append(unsupported, formatNumericValue(value))
 	}
 	return unsupported
+}
+
+// claimedNumericValues is extractNumericValues without the values every
+// mention of which reads as a year.
+func claimedNumericValues(text string) map[float64]struct{} {
+	values := make(map[float64]struct{})
+	for _, m := range numberRE.FindAllStringSubmatchIndex(text, -1) {
+		one := extractNumericValues(text[m[0]:m[1]])
+		if m[4] < 0 && m[6] < 0 && looksLikeYear(text, m[2], m[3]) {
+			continue
+		}
+		for value := range one {
+			values[value] = struct{}{}
+		}
+	}
+	return values
+}
+
+var (
+	yearDigitsRE = regexp.MustCompile(`^(?:19\d\d|20\d\d|2100)$`)
+	// The word before a mention, and a day of the month ("Dec. 5, 2024").
+	wordBeforeRE  = regexp.MustCompile(`(?:^|[^\p{L}])([\p{L}]+\.?)[\s\p{Z}]+$`)
+	dayBeforeRE   = regexp.MustCompile(`\b\d{1,2},[\s\p{Z}]+$`)
+	rangeBeforeRE = regexp.MustCompile(`(?:19|20)\d\d[-\x{2013}/]$`)
+	rangeAfterRE  = regexp.MustCompile(`^[-\x{2013}/]\d{2,4}\b`)
+	wordAfterRE   = regexp.MustCompile(`^[\s\p{Z}]+(\p{Ll}[\p{L}-]*)`)
+)
+
+// yearCues are words that put a following number in time: "in 2024",
+// "since 1998", "March 2025", "early 2026".
+var yearCues = map[string]struct{}{
+	"in": {}, "since": {}, "by": {}, "until": {}, "till": {}, "from": {}, "through": {}, "before": {}, "after": {},
+	"during": {}, "circa": {}, "c.": {}, "ca.": {}, "early": {}, "late": {}, "mid": {}, "year": {}, "spring": {},
+	"summer": {}, "autumn": {}, "fall": {}, "winter": {}, "fiscal": {}, "fy": {},
+	"january": {}, "february": {}, "march": {}, "april": {}, "may": {}, "june": {}, "july": {}, "august": {},
+	"september": {}, "october": {}, "november": {}, "december": {}, "jan.": {}, "feb.": {}, "mar.": {}, "apr.": {},
+	"jun.": {}, "jul.": {}, "aug.": {}, "sep.": {}, "sept.": {}, "oct.": {}, "nov.": {}, "dec.": {},
+}
+
+// yearNouns may follow a year used as a modifier: "the 2024 election".
+var yearNouns = map[string]struct{}{
+	"election": {}, "elections": {}, "season": {}, "budget": {}, "census": {}, "campaign": {}, "midterms": {},
+	"primary": {}, "primaries": {}, "race": {}, "cycle": {}, "draft": {}, "vintage": {}, "edition": {},
+	"model": {}, "film": {}, "law": {}, "act": {}, "report": {}, "survey": {}, "study": {}, "crisis": {},
+	"games": {}, "olympics": {}, "championship": {}, "tournament": {}, "deadline": {}, "target": {},
+}
+
+// looksLikeYear reports whether the bare number at text[start:end] is written
+// as a year. News style writes counts of a thousand or more with a separator
+// ("2,000"), so only bare four-digit numbers qualify; a time word before
+// one, or a range, makes it a year, and a following lowercase word other than
+// a dated noun makes it a count ("2000 layoffs").
+func looksLikeYear(text string, start, end int) bool {
+	before, after := text[:start], text[end:]
+	if !yearDigitsRE.MatchString(text[start:end]) {
+		// The second half of "2023-24".
+		return end-start == 2 && rangeBeforeRE.MatchString(before)
+	}
+	if m := wordBeforeRE.FindStringSubmatch(before); m != nil {
+		if _, ok := yearCues[strings.ToLower(m[1])]; ok {
+			return true
+		}
+	}
+	if dayBeforeRE.MatchString(before) || rangeBeforeRE.MatchString(before) || rangeAfterRE.MatchString(after) {
+		return true
+	}
+	if m := wordAfterRE.FindStringSubmatch(after); m != nil {
+		_, ok := yearNouns[m[1]]
+		return ok
+	}
+	return true
 }
 
 func formatNumericValue(value float64) string {
@@ -240,4 +309,91 @@ func formerTitleSupported(office, surname, haystack string) bool {
 	near := `\bformer` + space + `(?:` + word + space + `){0,2}` + officeRE + `\b.{0,40}?\b` + surnameRE + `\b` +
 		`|\b` + surnameRE + `\b.{0,40}?\bformer` + space + `(?:` + word + space + `){0,2}` + officeRE + `\b`
 	return regexp.MustCompile(near).MatchString(haystack)
+}
+
+// ---------------------------------------------------------------------------
+// Quotations
+// ---------------------------------------------------------------------------
+
+// quoteRE finds double-quoted passages: typographic, low-high and guillemet
+// pairs, and straight quotes. Single quotes are left alone: they are too
+// often apostrophes.
+var quoteRE = regexp.MustCompile(`“([^“”]+)”|„([^“”„]+)[“”]|«[\s\p{Z}]*([^«»]+?)[\s\p{Z}]*»|"([^"]+)"`)
+
+// quoteGapRE splits a quotation at an ellipsis or a bracketed insertion, the
+// marks of an edited quote; each remaining part must be in a source.
+var quoteGapRE = regexp.MustCompile(`\.\.\.|…|\[[^\]]*\]`)
+
+// minQuoteWords skips short quoted terms ("so-called", a title, a scare
+// quote), which a summary may put in quotation marks without quoting anyone.
+const minQuoteWords = 3
+
+// UnsupportedQuotes returns quotations in text whose words appear in none of
+// the source texts. Comparison ignores case, accents, punctuation and spacing,
+// so a quote with typographic marks or a changed comma still matches.
+func UnsupportedQuotes(text string, sources []string) []string {
+	if text == "" {
+		return nil
+	}
+	haystacks := make([]string, 0, len(sources))
+	for _, source := range sources {
+		if words := quoteWords(source); words != "" {
+			haystacks = append(haystacks, " "+words+" ")
+		}
+	}
+	if len(haystacks) == 0 {
+		return nil
+	}
+	var found []string
+	for _, match := range quoteRE.FindAllStringSubmatch(text, -1) {
+		quote := strings.TrimSpace(match[1] + match[2] + match[3] + match[4])
+		parts, total := []string{}, 0
+		for _, part := range quoteGapRE.Split(quote, -1) {
+			if words := quoteWords(part); words != "" {
+				parts = append(parts, words)
+				total += strings.Count(words, " ") + 1
+			}
+		}
+		if total < minQuoteWords {
+			continue
+		}
+		supported := false
+		for _, haystack := range haystacks {
+			supported = true
+			for _, part := range parts {
+				if !strings.Contains(haystack, " "+part+" ") {
+					supported = false
+					break
+				}
+			}
+			if supported {
+				break
+			}
+		}
+		if !supported && !containsString(found, quote) {
+			found = append(found, quote)
+		}
+	}
+	return found
+}
+
+// quoteWords folds text to its words separated by single spaces. Apostrophes
+// inside a word are dropped, so "don’t" and "don't" both read "dont".
+func quoteWords(text string) string {
+	var b strings.Builder
+	space := false
+	for _, r := range fold(text) {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsNumber(r):
+			if space && b.Len() > 0 {
+				b.WriteByte(' ')
+			}
+			space = false
+			b.WriteRune(r)
+		case r == '\'' || r == '’':
+		default:
+			space = true
+		}
+	}
+	return b.String()
 }

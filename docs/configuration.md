@@ -577,9 +577,9 @@ Each story says where its claims were checked. The paper's header gives the time
 the edition's source checks ran (in the paper's `timezone`), and a story whose
 cited pages Night Desk had stored text for carries one line from those checks:
 "Checked against Wire" (or "Wire and Herald", "Wire and 2 other sources",
-naming only the outlets whose pages were stored) when every number and name it
+naming only the outlets whose pages were stored) when every number, name and quotation it
 looked for was there, or "N details to double-check", flagged with "!", listing
-what was not found (a figure, a name, a former title, a line that looks cut
+what was not found (a figure, a name, a quotation, a former title, a line that looks cut
 off). A story with no stored copy of any cited page (never gathered, or the
 fetch failed; the usual case on a link-only paper) shows no line at all, since
 there is nothing the reader could act on. The reading view repeats the line
