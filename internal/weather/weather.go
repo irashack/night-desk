@@ -1,4 +1,5 @@
-// Package weather supplies optional, hourly cached Open-Meteo daily forecasts.
+// Package weather supplies optional Open-Meteo daily forecasts, cached for an
+// hour and refreshed in the background.
 package weather
 
 import (
@@ -19,67 +20,91 @@ type Day struct {
 	Code            int
 }
 type entry struct {
-	until   time.Time
-	days    []Day
+	// days is the last forecast that arrived; a failed refresh keeps it.
+	days []Day
+	// until is when days go stale and the next request starts a refresh.
+	until time.Time
+	// fetched is set once the first fetch for this key has finished.
+	fetched bool
+	// loading is non-nil while a fetch runs and closes when it ends.
 	loading chan struct{}
 }
 type Client struct {
 	BaseURL string
 	HTTP    *http.Client
-	mu      sync.Mutex
-	cache   map[string]*entry
+	// FirstWait is how long a request waits for a key's first forecast. Every
+	// later request is served from the cache at once while it refreshes.
+	FirstWait time.Duration
+	mu        sync.Mutex
+	cache     map[string]*entry
 }
 
-// failureTTL is how long a failed forecast is remembered before the next
+// failureTTL is how long a failed fetch is remembered before the next
 // reader's page asks again.
 const failureTTL = 2 * time.Minute
+
+// fetchTimeout bounds one background fetch.
+const fetchTimeout = 5 * time.Second
 
 func New(baseURL string) *Client {
 	if baseURL == "" {
 		baseURL = "https://api.open-meteo.com/v1/forecast"
 	}
-	return &Client{BaseURL: baseURL, HTTP: &http.Client{Timeout: 5 * time.Second}, cache: map[string]*entry{}}
+	return &Client{BaseURL: baseURL, HTTP: &http.Client{Timeout: fetchTimeout}, FirstWait: 200 * time.Millisecond, cache: map[string]*entry{}}
 }
 
 // Forecast returns date's forecast, in metric units (°C, km/h) when metric
-// is set and imperial (°F, mph) otherwise.
+// is set and imperial (°F, mph) otherwise. It never waits on Open-Meteo for
+// longer than FirstWait, and only for a key's first forecast: a stale or
+// failed forecast is refreshed in the background while the last one that
+// arrived is served, so a slow or failing service does not hold up a page.
 func (c *Client) Forecast(ctx context.Context, paper string, lat, lon float64, zone, date string, metric bool) *Day {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
 	key := fmt.Sprintf("%s/%g/%g/%s/%v", paper, lat, lon, zone, metric)
 	c.mu.Lock()
 	e := c.cache[key]
-	if e != nil && e.loading != nil {
-		ch := e.loading
-		c.mu.Unlock()
-		select {
-		case <-ch:
-			return c.Forecast(ctx, paper, lat, lon, zone, date, metric)
-		case <-ctx.Done():
-			return nil
-		}
+	if e == nil {
+		e = &entry{}
+		c.cache[key] = e
 	}
-	if e != nil && time.Now().Before(e.until) {
-		c.mu.Unlock()
-		return find(e.days, date)
+	if e.loading == nil && !time.Now().Before(e.until) {
+		e.loading = make(chan struct{})
+		go c.refresh(e, lat, lon, zone, metric)
 	}
-	e = &entry{loading: make(chan struct{})}
-	c.cache[key] = e
+	days, loading, first := e.days, e.loading, !e.fetched
 	c.mu.Unlock()
-	// A failure, including a reader leaving the page mid-fetch, is
-	// remembered only briefly, so one blip does not hide the box for an hour.
-	days := c.fetch(ctx, lat, lon, zone, metric)
-	ttl := time.Hour
-	if days == nil {
-		ttl = failureTTL
+	if first && loading != nil {
+		timer := time.NewTimer(c.FirstWait)
+		defer timer.Stop()
+		select {
+		case <-loading:
+		case <-timer.C:
+		case <-ctx.Done():
+		}
+		c.mu.Lock()
+		days = e.days
+		c.mu.Unlock()
 	}
+	return find(days, date)
+}
+
+// refresh fetches e's forecast apart from any reader's request, so a reader
+// leaving the page does not cancel it. A failure keeps the last forecast and
+// is retried after failureTTL, so one blip does not hide the box for an hour.
+func (c *Client) refresh(e *entry, lat, lon float64, zone string, metric bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
+	defer cancel()
+	days := c.fetch(ctx, lat, lon, zone, metric)
 	c.mu.Lock()
-	e.days = days
-	e.until = time.Now().Add(ttl)
+	defer c.mu.Unlock()
+	if days != nil {
+		e.days = days
+		e.until = time.Now().Add(time.Hour)
+	} else {
+		e.until = time.Now().Add(failureTTL)
+	}
+	e.fetched = true
 	close(e.loading)
 	e.loading = nil
-	c.mu.Unlock()
-	return find(days, date)
 }
 func find(days []Day, date string) *Day {
 	for _, d := range days {
