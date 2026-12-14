@@ -285,7 +285,7 @@ func TestOIDC(t *testing.T) {
 					}
 				} else if r := f.get(t, "/e/1999-01-01"); r.StatusCode != 404 || !strings.Contains(body(t, r), "This page is not in the paper") {
 					t.Fatal("missing edition has no reader 404 page")
-				} else if !strings.Contains(text, "Your first paper arrives tomorrow morning") {
+				} else if !strings.Contains(text, "Your first paper arrives when your author publishes it") {
 					t.Fatal("missing first-edition message")
 				}
 			} else {

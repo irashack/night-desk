@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -81,4 +83,15 @@ func (s *Store) LiveDraftLease(ctx context.Context, paper, date string, at time.
 	var live bool
 	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM draft_run_leases WHERE paper_id=? AND date=? AND outcome IS NULL AND expires_at>?)", paper, date, at.Unix()).Scan(&live)
 	return live, err
+}
+
+// RunState is the state of a paper's run for date, or "" when the scheduler
+// has not started one. It only reads, unlike EnsureRun.
+func (s *Store) RunState(ctx context.Context, paper, date string) (string, error) {
+	var state string
+	err := s.db.QueryRowContext(ctx, "SELECT state FROM runs WHERE paper_id=? AND date=?", paper, date).Scan(&state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return state, err
 }

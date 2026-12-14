@@ -93,7 +93,9 @@ from private networks unless `acknowledge_public_access` is set.
 All answers are JSON. Errors are `{"error": "<code>", "message": "<sentence>"}` with
 codes `unauthorized` (401: no token, or it ended), `no_paper` (403: no paper is set up
 for this reader), `sign_in_again` (403), `private_only` (403), `not_found`,
-`no_edition` (404: the paper has published nothing yet), `invalid_request` (400) and
+`no_edition` (404: the paper has published nothing yet; the message says why, from
+the paper's setup and today's run: no author or worker connected, due at a time,
+running late or held for review), `invalid_request` (400) and
 `unavailable` (500).
 
 `GET` answers carry an `ETag` and `Cache-Control: private, no-cache`. Send
