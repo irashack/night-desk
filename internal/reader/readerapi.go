@@ -461,7 +461,12 @@ func (s *Server) apiEdition(w http.ResponseWriter, r *http.Request) {
 	v, err := s.editionView(r, date)
 	switch {
 	case errors.Is(err, errNoEdition):
-		apiError(w, http.StatusNotFound, "no_edition", "Your first paper arrives tomorrow morning.")
+		empty, err := s.emptyPaperStatus(r.Context(), v.Paper)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, "unavailable", "Reader unavailable.")
+			return
+		}
+		apiError(w, http.StatusNotFound, "no_edition", empty.Text())
 		return
 	case errors.Is(err, errNotInPaper):
 		apiError(w, http.StatusNotFound, "not_found", "This edition is not in the paper.")

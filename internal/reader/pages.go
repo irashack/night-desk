@@ -95,6 +95,8 @@ type view struct {
 	// paper, /p/{paper} for the others it reads.
 	Base   string
 	Papers []paperLink
+	// Detail is an optional line under Message.
+	Detail string
 	// Spot names the illustration of an empty page: moon, paper or mug.
 	Spot string
 	// Audio is the edition's audio player, when it has one.
@@ -180,7 +182,12 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 	v, err := s.editionView(r, r.PathValue("date"))
 	switch {
 	case errors.Is(err, errNoEdition):
-		v.Message = "Your first paper arrives tomorrow morning"
+		empty, err := s.emptyPaperStatus(r.Context(), v.Paper)
+		if err != nil {
+			http.Error(w, "Reader unavailable", 500)
+			return
+		}
+		v.Message, v.Detail = empty.Headline, empty.Detail
 		v.Spot = "moon"
 		s.render(w, "message", v)
 	case errors.Is(err, errNotInPaper):
@@ -405,6 +412,14 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.base(r)
 	v.Dates = dates
+	if page == 1 && len(dates) == 0 {
+		empty, err := s.emptyPaperStatus(r.Context(), v.Paper)
+		if err != nil {
+			http.Error(w, "Reader unavailable", 500)
+			return
+		}
+		v.Message = empty.Headline
+	}
 	if page > 1 {
 		v.Previous = page - 1
 	}
