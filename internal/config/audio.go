@@ -38,6 +38,114 @@ type Audio struct {
 	// the reader; their choice wins over papers[].audio, which stays the
 	// default for a reader who never chose. Default: on.
 	Offer *bool `json:"offer,omitempty"`
+	// ElevenLabs, when set, lets a paper choose ElevenLabs' hosted voices
+	// (papers[].audio_provider: elevenlabs). The service above stays the
+	// default and the fallback when ElevenLabs fails or runs out of credits.
+	ElevenLabs *ElevenLabs `json:"elevenlabs,omitempty"`
+}
+
+// ElevenLabs configures ElevenLabs' text-to-speech API
+// (POST {base_url}/v1/text-to-speech/{voice_id}).
+type ElevenLabs struct {
+	// KeyFile holds the API key (sent as xi-api-key).
+	KeyFile string `json:"key_file"`
+	// BaseURL defaults to https://api.elevenlabs.io.
+	BaseURL string `json:"base_url,omitempty"`
+	// Model defaults to eleven_multilingual_v2.
+	Model string `json:"model,omitempty"`
+	// Voice is the voice ID a paper uses when its audio_voices names none
+	// for a role. Without it, the account's own voices (Voice Design, the
+	// only kind a free account may use through the API) are cast in order.
+	Voice string `json:"voice,omitempty"`
+}
+
+// ElevenLabs defaults.
+const (
+	ElevenLabsBaseURL = "https://api.elevenlabs.io"
+	ElevenLabsModel   = "eleven_multilingual_v2"
+)
+
+// URL is the API root.
+func (e *ElevenLabs) URL() string {
+	if e.BaseURL == "" {
+		return ElevenLabsBaseURL
+	}
+	return strings.TrimRight(e.BaseURL, "/")
+}
+
+// ModelID is the model the API is asked for.
+func (e *ElevenLabs) ModelID() string {
+	if e.Model == "" {
+		return ElevenLabsModel
+	}
+	return e.Model
+}
+
+// Audio providers a paper may choose.
+const (
+	ProviderDefault    = ""
+	ProviderKokoro     = "kokoro"
+	ProviderElevenLabs = "elevenlabs"
+)
+
+// ElevenLabsOn reports whether the paper's audio is spoken by ElevenLabs
+// (falling back to the install's speech service).
+func (c *Config) ElevenLabsOn(p Paper) bool {
+	return c.AudioOn(p) && p.AudioProvider == ProviderElevenLabs && c.Server.Audio.ElevenLabs != nil
+}
+
+var (
+	elevenVoiceID = regexp.MustCompile(`^[A-Za-z0-9]{8,40}$`)
+	elevenModel   = regexp.MustCompile(`^[a-z0-9_]{1,60}$`)
+)
+
+func (e *ElevenLabs) check(add func(p, r string)) {
+	if e.KeyFile == "" {
+		add("server.audio.elevenlabs.key_file", "must name the file holding the API key")
+	} else {
+		checkText(add, "server.audio.elevenlabs.key_file", e.KeyFile)
+	}
+	if e.BaseURL != "" {
+		u, err := url.Parse(e.BaseURL)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.Trim(u.Path, "/") != "" {
+			add("server.audio.elevenlabs.base_url", "must be an https origin such as https://api.elevenlabs.io")
+		}
+	}
+	if e.Model != "" && !elevenModel.MatchString(e.Model) {
+		add("server.audio.elevenlabs.model", "must be a model ID such as eleven_multilingual_v2")
+	}
+	if e.Voice != "" && !elevenVoiceID.MatchString(e.Voice) {
+		add("server.audio.elevenlabs.voice", "must be a voice ID such as JBFqnCBsd6RMkjVDRZzb")
+	}
+}
+
+// checkPaperAudio checks a paper's provider choice and its voice IDs.
+func (c *Config) checkPaperAudio(add func(p, r string), b string, p Paper) {
+	switch p.AudioProvider {
+	case ProviderDefault, ProviderKokoro:
+		if len(p.AudioVoices) > 0 {
+			add(b+"audio_voices", "only applies with audio_provider: elevenlabs")
+		}
+	case ProviderElevenLabs:
+		if c.Server.Audio == nil || c.Server.Audio.ElevenLabs == nil {
+			add(b+"audio_provider", "elevenlabs needs server.audio.elevenlabs")
+		}
+	default:
+		add(b+"audio_provider", "must be kokoro or elevenlabs")
+	}
+	names := make([]string, 0, len(p.AudioVoices))
+	for r := range p.AudioVoices {
+		names = append(names, r)
+	}
+	sort.Strings(names)
+	for _, r := range names {
+		if !slug.MatchString(r) {
+			add(b+"audio_voices."+r, "must be a cast role: anchor or a correspondent's role")
+		}
+		if !elevenVoiceID.MatchString(p.AudioVoices[r]) {
+			add(b+"audio_voices."+r, "must be a voice ID such as JBFqnCBsd6RMkjVDRZzb")
+		}
+	}
 }
 
 // OfferOn reports whether readers may choose their paper's audio edition.
@@ -136,6 +244,9 @@ func (a *Audio) check(add func(p, r string)) {
 	}
 	if a.RetentionDays < 0 || a.RetentionDays > 365 {
 		add("server.audio.retention_days", "must be between 1 and 365")
+	}
+	if a.ElevenLabs != nil {
+		a.ElevenLabs.check(add)
 	}
 }
 

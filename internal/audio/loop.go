@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -46,8 +47,14 @@ type Loop struct {
 	Now    func() time.Time
 	// Wake, when signalled, runs a pass at once (a script just arrived).
 	Wake chan struct{}
-	// speech replaces the configured speech client (tests).
+	// speech and eleven replace the configured speech clients (tests).
 	speech *Speech
+	eleven *ElevenLabs
+}
+
+// elevenOn reports whether the paper's audio goes to ElevenLabs first.
+func elevenOn(a *config.Audio, p config.Paper) bool {
+	return a != nil && a.ElevenLabs != nil && p.AudioProvider == config.ProviderElevenLabs
 }
 
 func (l *Loop) now() time.Time {
@@ -136,7 +143,17 @@ func PlanFor(a *config.Audio, p config.Paper, ed *edition.Edition, date string, 
 		Model     string
 		Phonemes  bool
 	}{cast.Speakers, cast.Speeds, cast.Pronounce, a.Model, a.PhonemesOn()})
-	for _, part := range [][]byte{[]byte(plan.Kind), plan.Script.Encode(), edJSON, castJSON} {
+	parts := [][]byte{[]byte(plan.Kind), plan.Script.Encode(), edJSON, castJSON}
+	if elevenOn(a, p) {
+		// Only ElevenLabs papers hash these, so other papers' sources (and
+		// files) stay as they were.
+		e, _ := json.Marshal(struct {
+			Provider, Model, Voice string
+			Voices                 map[string]string
+		}{config.ProviderElevenLabs, a.ElevenLabs.ModelID(), a.ElevenLabs.Voice, p.AudioVoices})
+		parts = append(parts, e)
+	}
+	for _, part := range parts {
 		h.Write(part)
 		h.Write([]byte{0})
 	}
@@ -188,18 +205,6 @@ func (l *Loop) paper(ctx context.Context, a *config.Audio, p config.Paper) error
 	if len(plan.Problems) > 0 && l.Log != nil {
 		l.Log.Warn("audio script not used; rendering the headlines", "paper", p.ID, "date", date, "problems", len(plan.Problems), "first", plan.Problems[0].Path+": "+plan.Problems[0].Rule)
 	}
-	sp := l.speech
-	if sp == nil {
-		key := ""
-		if a.KeyFile != "" {
-			b, err := os.ReadFile(a.KeyFile)
-			if err != nil {
-				return fmt.Errorf("server.audio.key_file unreadable")
-			}
-			key = strings.TrimSpace(string(b))
-		}
-		sp = NewSpeech(a, key)
-	}
 	started := time.Now()
 	rctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
@@ -217,7 +222,7 @@ func (l *Loop) paper(ctx context.Context, a *config.Audio, p config.Paper) error
 		}
 		return err
 	}
-	res, err := Render(rctx, sp, plan.Script, ed, CastFor(a, p))
+	res, provider, err := l.render(rctx, a, p, plan, ed)
 	if err != nil {
 		return failed(err)
 	}
@@ -251,10 +256,71 @@ func (l *Loop) paper(ctx context.Context, a *config.Audio, p config.Paper) error
 		os.Remove(Path(l.Dir, p.ID, date, old))
 	}
 	if l.Log != nil {
-		l.Log.Info("audio edition rendered", "paper", p.ID, "date", date, "kind", plan.Kind, "seconds", int(res.Duration.Seconds()),
+		l.Log.Info("audio edition rendered", "paper", p.ID, "date", date, "kind", plan.Kind, "provider", provider, "seconds", int(res.Duration.Seconds()),
 			"bytes", len(res.FLAC), "render_seconds", int(time.Since(started).Seconds()))
 	}
 	return nil
+}
+
+// render speaks the plan: through ElevenLabs first when the paper chose it,
+// and through the install's speech service otherwise or when ElevenLabs
+// fails (no credits left, a refused voice, unreachable). It returns which
+// provider spoke.
+func (l *Loop) render(ctx context.Context, a *config.Audio, p config.Paper, plan *Plan, ed *edition.Edition) (*Result, string, error) {
+	cast := CastFor(a, p)
+	if elevenOn(a, p) {
+		res, err := l.renderEleven(ctx, a.ElevenLabs, p, plan, ed, cast)
+		if err == nil {
+			return res, config.ProviderElevenLabs, nil
+		}
+		if ctx.Err() != nil {
+			return nil, "", ctx.Err()
+		}
+		if l.Log != nil {
+			l.Log.Warn("elevenlabs render failed; using the install's speech service", "paper", p.ID, "error", err)
+		}
+	}
+	sp := l.speech
+	if sp == nil {
+		key := ""
+		if a.KeyFile != "" {
+			b, err := os.ReadFile(a.KeyFile)
+			if err != nil {
+				return nil, "", fmt.Errorf("server.audio.key_file unreadable")
+			}
+			key = strings.TrimSpace(string(b))
+		}
+		sp = NewSpeech(a, key)
+	}
+	res, err := Render(ctx, sp, plan.Script, ed, cast)
+	return res, config.ProviderKokoro, err
+}
+
+func (l *Loop) renderEleven(ctx context.Context, e *config.ElevenLabs, p config.Paper, plan *Plan, ed *edition.Edition, cast Cast) (*Result, error) {
+	el := l.eleven
+	if el == nil {
+		b, err := os.ReadFile(e.KeyFile)
+		if err != nil {
+			return nil, errors.New("server.audio.elevenlabs.key_file unreadable")
+		}
+		key := strings.TrimSpace(string(b))
+		if key == "" {
+			return nil, errors.New("server.audio.elevenlabs.key_file is empty")
+		}
+		el = NewElevenLabs(e, key)
+	}
+	var own []string
+	if needsOwnVoices(cast, p, e) {
+		var err error
+		if own, err = el.OwnVoices(ctx); err != nil {
+			return nil, err
+		}
+	}
+	cast, err := ElevenCast(cast, p, e, own)
+	if err != nil {
+		return nil, err
+	}
+	return Render(ctx, el, plan.Script, ed, cast)
 }
 
 // current recomputes what date's audio should be rendered from now; ok is

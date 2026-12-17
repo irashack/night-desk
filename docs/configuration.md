@@ -507,6 +507,47 @@ the edition, script or voice block changed is dropped for a fresh one. Files are
 kept `retention_days` under `data_dir/audio/`; a missing file (a restore that
 skipped that directory) is rendered again.
 
+**ElevenLabs voices.** A paper may be spoken by ElevenLabs' hosted voices
+instead of the install's service. The install adds an `elevenlabs` block and the
+operator switches each paper on by itself; the paper's agent cannot:
+
+```yaml
+server:
+  audio:
+    provider: openai-compatible        # stays the default and the fallback
+    base_url: http://kokoro-tts:8880/v1
+    model: kokoro
+    elevenlabs:
+      key_file: elevenlabs-key         # the API key (sent as xi-api-key)
+      # model: eleven_multilingual_v2  # the default; eleven_flash_v2_5 costs half the credits
+      # voice: <voice ID>              # used for every role a paper's audio_voices leaves out
+papers:
+- id: daily
+  audio: true
+  audio_provider: elevenlabs           # kokoro (the default) or elevenlabs
+  # audio_voices: {anchor: <voice ID>, security: <voice ID>}
+```
+
+With `audio_provider: elevenlabs` the paper's audio script goes to ElevenLabs
+(`POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}`, 24 kHz PCM);
+other papers' text never does. Each role's voice is the paper's
+`audio_voices` entry, else `elevenlabs.voice`, else the account's own voices
+(Voice Design or clones) in the order the API lists them, anchor first. That
+last step reads `GET /v1/voices`, so the key needs the Voices read permission
+as well as Text to Speech. A free account may use only its own voices through
+the API: library and default voices answer 402. Kokoro's inline phonemes and
+`pronounce` are not sent, and speeds are clamped to ElevenLabs' 0.7–1.2.
+
+When ElevenLabs fails for any reason (no credits left, a refused voice or key,
+unreachable), that edition is rendered by the install's service instead and
+kept: the server does not spend credits retrying it. The log says which
+provider spoke (`audio edition rendered … provider=elevenlabs`) and why a
+fallback happened. ElevenLabs bills by character (on the free plan, 10,000
+credits a month: about two five-minute editions on `eleven_multilingual_v2`,
+about four on `eleven_flash_v2_5`). Its free plan is for non-commercial use
+and asks that published audio credit ElevenLabs; check its terms before
+offering it to readers.
+
 **Playback and sign-in.** The edition page shows a player with chapters and
 lock-screen controls; the reader API's edition has an `audio` object. The audio
 file's URL carries a signature (`/audio/{paper}/{date}/{file}.flac?exp=…&sig=…`,

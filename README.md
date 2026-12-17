@@ -62,8 +62,9 @@ OpenAI-compatible API, or Claude).
   of public radio: an anchor reads the headlines and questions a correspondent or
   two, from a script the paper's agent writes and the server checks against the
   edition (or the plain headlines when there is none). It renders through any
-  OpenAI-compatible speech server, such as the free, CPU-friendly Kokoro, and
-  plays in the reader and the native app. Off by default, on per paper.
+  OpenAI-compatible speech server, such as the free, CPU-friendly Kokoro, or per
+  paper through ElevenLabs (falling back to your server), and plays in the reader
+  and the native app. Off by default, on per paper.
 - **Coverage lean, if you want it.** Sections can show which side of the spectrum
   covered a story and flag blindspots, from a ratings file you provide.
 - **Built to be safe to run.** One Go binary and SQLite. Feed and article

@@ -54,3 +54,39 @@ func TestAudioConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestElevenLabsConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "paper.yaml")
+	server := strings.Replace(audioServer, "papers:", "    elevenlabs:\n      key_file: elevenlabs-key\npapers:", 1)
+	paper := audioPaper + "\n  audio_provider: elevenlabs\n  audio_voices: {anchor: DesignedAnchor01}"
+	on := strings.Replace(strings.Replace(valid, "papers:", server, 1), "  look: broadsheet", paper, 1)
+	write(t, path, on)
+	c, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := c.Paper("daily")
+	e := c.Server.Audio.ElevenLabs
+	if !c.ElevenLabsOn(p) || !filepath.IsAbs(e.KeyFile) || e.URL() != ElevenLabsBaseURL || e.ModelID() != ElevenLabsModel || p.AudioVoices["anchor"] != "DesignedAnchor01" {
+		t.Fatalf("%+v %+v", e, p)
+	}
+	for _, tt := range []struct{ from, to, want string }{
+		{"audio_provider: elevenlabs", "audio_provider: gemini", "papers[0].audio_provider"},
+		{"audio_provider: elevenlabs", "audio_provider: kokoro", "papers[0].audio_voices"},
+		{"{anchor: DesignedAnchor01}", "{Sports Desk: DesignedAnchor01}", "papers[0].audio_voices.Sports Desk"},
+		{"{anchor: DesignedAnchor01}", "{anchor: ../x}", "papers[0].audio_voices.anchor"},
+		{"key_file: elevenlabs-key", "key_file: elevenlabs-key\n      base_url: http://api.elevenlabs.io", "server.audio.elevenlabs.base_url"},
+		{"key_file: elevenlabs-key", "key_file: elevenlabs-key\n      voice: no", "server.audio.elevenlabs.voice"},
+		{"key_file: elevenlabs-key", "model: x\n      voice: JBFqnCBsd6RMkjVDRZzb", "server.audio.elevenlabs.key_file"},
+	} {
+		write(t, path, strings.Replace(on, tt.from, tt.to, 1))
+		if _, err := Load(path); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: %v", tt.to, err)
+		}
+	}
+	// A paper cannot choose ElevenLabs when the install has not configured it.
+	write(t, path, strings.Replace(strings.Replace(valid, "papers:", audioServer, 1), "  look: broadsheet", paper, 1))
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "papers[0].audio_provider: elevenlabs needs server.audio.elevenlabs") {
+		t.Fatal(err)
+	}
+}
