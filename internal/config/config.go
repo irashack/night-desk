@@ -83,6 +83,14 @@ type Paper struct {
 	PushHeadline   bool      `json:"push_headline,omitempty"`
 	// Audio opts the paper in to the audio edition (needs server.audio).
 	Audio bool `json:"audio,omitempty"`
+	// AudioProvider picks the voices: kokoro (the default, the install's
+	// server.audio service) or elevenlabs (server.audio.elevenlabs, falling
+	// back to the install's service when it fails). With elevenlabs the
+	// paper's audio script is sent to ElevenLabs.
+	AudioProvider string `json:"audio_provider,omitempty"`
+	// AudioVoices maps cast roles (anchor, a correspondent's role) to
+	// ElevenLabs voice IDs. The operator sets it; the paper's agent cannot.
+	AudioVoices map[string]string `json:"audio_voices,omitempty"`
 	// Voice shapes the paper's audio edition; its agent may edit it.
 	Voice    *Voice `json:"voice,omitempty"`
 	Masthead string `json:"masthead"`
@@ -307,6 +315,9 @@ func Load(path string) (*Config, error) {
 	if a := c.Server.Audio; a != nil && a.KeyFile != "" && !filepath.IsAbs(a.KeyFile) {
 		a.KeyFile = filepath.Join(base, a.KeyFile)
 	}
+	if a := c.Server.Audio; a != nil && a.ElevenLabs != nil && a.ElevenLabs.KeyFile != "" && !filepath.IsAbs(a.ElevenLabs.KeyFile) {
+		a.ElevenLabs.KeyFile = filepath.Join(base, a.ElevenLabs.KeyFile)
+	}
 	if c.Server.Operator.KeyHashFile != "" && !filepath.IsAbs(c.Server.Operator.KeyHashFile) {
 		c.Server.Operator.KeyHashFile = filepath.Join(base, c.Server.Operator.KeyHashFile)
 	}
@@ -511,6 +522,7 @@ func (c *Config) Validate() error {
 		if p.Audio && c.Server.Audio == nil {
 			add(b+"audio", "needs server.audio, the speech service that renders it")
 		}
+		c.checkPaperAudio(add, b, p)
 		if p.Look != "broadsheet" {
 			add(b+"look", "must be broadsheet")
 		}

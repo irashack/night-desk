@@ -48,6 +48,14 @@ type Result struct {
 	Chapters []Chapter
 }
 
+// TTS speaks one turn. Speech (Kokoro and other OpenAI-compatible servers)
+// and ElevenLabs implement it.
+type TTS interface {
+	Say(ctx context.Context, voice, text string, speed float64) ([]int16, int, error)
+	// UsesPhonemes reports whether inline pronunciations reach the service.
+	UsesPhonemes() bool
+}
+
 // Speech is an OpenAI-compatible text-to-speech API.
 type Speech struct {
 	BaseURL, Model, Key string
@@ -60,6 +68,9 @@ func NewSpeech(a *config.Audio, key string) *Speech {
 	return &Speech{BaseURL: strings.TrimRight(a.BaseURL, "/"), Model: a.Model, Key: key, Phonemes: a.PhonemesOn(),
 		Client: &http.Client{Timeout: 5 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
+
+// UsesPhonemes reports whether inline pronunciations reach the service.
+func (s *Speech) UsesPhonemes() bool { return s.Phonemes }
 
 // Say renders one turn as 16-bit PCM.
 func (s *Speech) Say(ctx context.Context, voice, text string, speed float64) ([]int16, int, error) {
@@ -111,7 +122,7 @@ func (s *Speech) Say(ctx context.Context, voice, text string, speed float64) ([]
 // them: each clip's own edge silence trimmed and replaced by the script's
 // gaps, each voice levelled to one loudness, the whole normalised to −16
 // LUFS, then encoded as FLAC with a chapter per story.
-func Render(ctx context.Context, sp *Speech, s *Script, ed *edition.Edition, cast Cast) (*Result, error) {
+func Render(ctx context.Context, sp TTS, s *Script, ed *edition.Edition, cast Cast) (*Result, error) {
 	titles := map[string]string{}
 	for _, sec := range ed.Sections {
 		for _, it := range sec.Items {
@@ -140,7 +151,7 @@ func Render(ctx context.Context, sp *Speech, s *Script, ed *edition.Edition, cas
 			speed = 1
 		}
 		text := Plain(l.Text)
-		if sp.Phonemes {
+		if sp.UsesPhonemes() {
 			text = pronounce(l.Text, cast)
 		}
 		clip, r, err := sp.Say(ctx, speaker.Voice, text, speed)
