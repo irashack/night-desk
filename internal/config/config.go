@@ -31,10 +31,11 @@ type Config struct {
 	Lean   Lean    `json:"lean"`
 }
 type Server struct {
-	Operator      Operator `json:"operator,omitempty"`
-	Listen        string   `json:"listen"`
-	PublicBaseURL string   `json:"public_base_url"`
-	DataDir       string   `json:"data_dir"`
+	GNewsAPI      *GNewsAPI `json:"gnews_api,omitempty"`
+	Operator      Operator  `json:"operator,omitempty"`
+	Listen        string    `json:"listen"`
+	PublicBaseURL string    `json:"public_base_url"`
+	DataDir       string    `json:"data_dir"`
 	// Auth selects how readers sign in: oidc, proxy, local or none.
 	Auth            Auth   `json:"auth,omitzero"`
 	OIDC            OIDC   `json:"oidc,omitzero"`
@@ -74,13 +75,14 @@ type OIDC struct {
 	Scopes           []string `json:"scopes"`
 }
 type Paper struct {
-	Webhooks       []Webhook `json:"webhooks,omitempty"`
-	Filters        *Filters  `json:"filters,omitempty"`
-	AgentRole      string    `json:"agent_role,omitempty"`
-	DeadlinePolicy string    `json:"deadline_policy,omitempty"`
-	DraftLead      string    `json:"draft_lead,omitempty"`
-	ID             string    `json:"id"`
-	PushHeadline   bool      `json:"push_headline,omitempty"`
+	GNewsAPI       []GNewsSearch `json:"gnews_api,omitempty"`
+	Webhooks       []Webhook     `json:"webhooks,omitempty"`
+	Filters        *Filters      `json:"filters,omitempty"`
+	AgentRole      string        `json:"agent_role,omitempty"`
+	DeadlinePolicy string        `json:"deadline_policy,omitempty"`
+	DraftLead      string        `json:"draft_lead,omitempty"`
+	ID             string        `json:"id"`
+	PushHeadline   bool          `json:"push_headline,omitempty"`
 	// Audio opts the paper in to the audio edition (needs server.audio).
 	Audio bool `json:"audio,omitempty"`
 	// AudioProvider picks the voices: kokoro (the default, the install's
@@ -98,7 +100,7 @@ type Paper struct {
 	// Units is imperial (the default: °F, mph) or metric (°C, km/h).
 	Units string `json:"units,omitempty"`
 	// Locale is a language and region, such as en-GB, for the paper's news
-	// searches (Google News). The default is en-US.
+	// searches (Google News and GNews API). The default is en-US.
 	Locale        string    `json:"locale,omitempty"`
 	Brief         *string   `json:"brief,omitempty"`
 	Deadline      *string   `json:"deadline,omitempty"`
@@ -297,6 +299,9 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := c.Server.GNewsAPI.load(base); err != nil {
+		return nil, err
+	}
 	if err := c.loadWebhookSecrets(); err != nil {
 		return nil, err
 	}
@@ -442,6 +447,9 @@ func (c *Config) Validate() error {
 		text("server.operator.key_hash_file", c.Server.Operator.KeyHashFile)
 	}
 	text("server.data_dir", c.Server.DataDir)
+	if g := c.Server.GNewsAPI; g != nil && g.KeyFile != "" {
+		text("server.gnews_api.key_file", g.KeyFile)
+	}
 	c.checkAuth(add)
 	mode := c.AuthMode()
 	if mode == AuthOIDC {
@@ -514,6 +522,7 @@ func (c *Config) Validate() error {
 			add(b+"retention_days", "must be between 1 and 90")
 		}
 		checkSources(add, b+"sources", p.Sources, true)
+		p.checkGNews(add, b+"gnews_api")
 		if p.Filters != nil {
 			p.Filters.check(add, b+"filters.")
 		}

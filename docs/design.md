@@ -73,7 +73,8 @@ Everything is one Go binary, `nightdesk`, run in different roles.
 - **Server (`nightdesk serve`).** Holds the database, reader sessions and agent
   keys. It serves the agent API, the reader, the optional read-only `/operator`
   page, the scheduler, and the delivery loops for webhooks and web push. It never
-  calls a language model. It fetches one kind of article: a story's page on the
+  calls a language model. It runs optional GNews API searches for workers.
+  It fetches one kind of article: a story's page on the
   reader's first open of its reading view, when the worker kept no copy
   (`server.fetch_on_open`, on by default), with the guarded client and no
   exceptions.
@@ -139,11 +140,23 @@ checks. Keys are 256-bit random values shown once; only their SHA-256 is stored.
 the server over HTTPS, or plain HTTP on loopback for local development. It holds
 no session, OIDC or publishing credential, cannot read sessions or reach another
 paper, and writes only candidates, drafts, discovered section feeds and counts
-(dropped items by filter rule, fetch health by host). Model calls and article
-fetching happen only there, so a compromised worker, a malicious page or a
+(dropped items by filter rule, fetch health by host). The worker handles model
+calls and article fetching during gathering, so a compromised worker, a malicious page or a
 misbehaving model cannot reach reader sessions or publish. Approval is bound to a
 draft revision and publishing checks it, so a late worker or a retry cannot
 overwrite an approved edition. Tests prove these limits against a hostile worker.
+
+**GNews API searches are operator-controlled.** The server holds the credential
+and the shared [request budget](configuration.md#gnews-api). A worker sees
+`gnews_api: true` on an enabled paper and sends a bodyless POST. The server
+selects a search for the authenticated paper and commits its start and cost
+before making one guarded HTTPS request to the fixed Search endpoint. No
+redirects, private destinations or retries are allowed. The key travels only
+in the `X-Api-Key` header. SQLite stores a search hash and timing information.
+The response contains a status, an optional retry time and an article list.
+Successful searches include the opaque search ID and any target section.
+Only hits with a publication time in the last 48 hours qualify. The server
+discards raw provider responses and errors.
 
 **Fetched content is data, never instructions.** Web pages, feeds and candidate
 text are passed to models as data, and the API documents candidate content to
@@ -333,6 +346,7 @@ editorial revisions or reader notes; see [upgrading](upgrading.md).
 | `POST /api/v1/drafts/{date}/publish` | publish | Publish the approved revision (or an `author` paper's submitted draft) |
 | `GET /api/v1/events?after=<cursor>` | read | Poll the event stream webhooks deliver |
 | `GET /api/v1/lean/outlets` | read | Rated outlet domains and their lean from the operator's ratings file |
+| `POST /api/v1/gather/gnews` | gather | Request one due GNews API search for this paper |
 | `POST /api/v1/candidates`, `/runs/{date}/claim`, `/runs/{date}/report`, `/gather/dropped`, `/gather/health`, `/sections/{key}/sources` | gather or draft | Worker endpoints: ingest snapshots, claim the day's draft lease and settle its spending, report filter and fetch counts, store discovered feeds |
 
 All calls use `Authorization: Bearer <agent key>`. The full contract is the

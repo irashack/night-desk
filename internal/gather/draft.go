@@ -98,6 +98,8 @@ func workerConfigProblem(prefix string, err error) error {
 // draftPaper is the paper as the worker reads it, with the readers' notes.
 type draftPaper struct {
 	config.Paper
+	// The API exposes a flag in place of the operator’s list of searches.
+	GNewsAPI    bool   `json:"gnews_api,omitempty"`
 	ReaderNotes string `json:"reader_notes"`
 }
 
