@@ -47,6 +47,10 @@ func (s *Server) pushForm(w http.ResponseWriter, r *http.Request) (subscription,
 		http.Error(w, "Invalid CSRF token", 403)
 		return sub, false
 	}
+	if !samePaper(r) {
+		http.Error(w, otherPaper, http.StatusConflict)
+		return sub, false
+	}
 	if json.Unmarshal([]byte(r.PostForm.Get("subscription")), &sub) != nil {
 		http.Error(w, "Invalid subscription", 400)
 		return sub, false

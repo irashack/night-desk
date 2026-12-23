@@ -39,7 +39,7 @@ function harness() {
   };
 }
 const sha = 'a'.repeat(64);
-const html = (owner = 'owner-a', date = '2026-10-27') => `<meta name="offline-owner" content="${owner}"><main data-date="${date}"><img src="/img/${sha}.jpg"><script src="/static/app.js?v=one"></script></main>`;
+const html = (owner = 'owner-a', date = '2026-10-27', paper = '') => `${paper && `<meta name="paper" content="${paper}">`}<meta name="offline-owner" content="${owner}"><main data-date="${date}"><img src="/img/${sha}.jpg"><script src="/static/app.js?v=one"></script></main>`;
 const documentResponse = (owner, date) => new Response(html(owner, date), {headers: {'Content-Type': 'text/html'}});
 test('latest HTML is network first; shell and retained images are cache first', async () => {
   const h = harness(); await h.dispatch('install', {}); await h.dispatch('activate', {});
@@ -114,6 +114,28 @@ test('a notification click opens the notified paper through /push/open', async (
   h.setNetwork(async (req) => typeof req === 'string' ? new Response('asset') : documentResponse()); await h.navigate('/');
   h.setNetwork(async () => { throw new Error('offline'); });
   assert.match(await (await h.navigate('/push/open')).text(), /owner-a/);
+});
+test('offline, another paper\u2019s address never shows the saved paper', async () => {
+  const h = harness();
+  h.setNetwork(async () => { throw new Error('offline'); });
+  let res = await h.navigate('/p/club/');
+  assert.equal(res.status, 503); assert.doesNotMatch(await res.text(), /href/, 'no link without a saved paper');
+  h.setNetwork(async (req) => typeof req === 'string' ? new Response('asset') : documentResponse()); await h.navigate('/');
+  h.setNetwork(async () => { throw new Error('offline'); });
+  res = await h.navigate('/p/club/');
+  const text = await res.text();
+  assert.equal(res.status, 503); assert.doesNotMatch(text, /owner-a/);
+  assert.match(text, /not saved offline/); assert.ok(text.includes('<a href="/">Open the saved paper</a>'), text);
+  assert.match(await (await h.navigate('/')).text(), /owner-a/, 'the saved paper stays');
+});
+test('offline, the default paper\u2019s own address shows its saved copy', async () => {
+  const h = harness();
+  h.setNetwork(async (req) => typeof req === 'string' ? new Response('asset') : new Response(html('owner-a', '2026-10-27', 'daily'), {headers: {'Content-Type': 'text/html'}})); await h.navigate('/');
+  h.setNetwork(async () => { throw new Error('offline'); });
+  // A headline notification names the paper even when it is the default one.
+  const res = await h.navigate('/p/daily/');
+  assert.equal(res.status, 200); assert.match(await res.text(), /owner-a/);
+  for (const other of ['/p/club/', '/p/dail/', '/p/daily-2/']) assert.equal((await h.navigate(other)).status, 503, other);
 });
 test('a server error on a dated page keeps the saved paper', async () => {
   const h = harness();

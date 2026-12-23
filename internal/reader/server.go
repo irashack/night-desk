@@ -258,12 +258,14 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /push/unsubscribe", s.protect(http.HandlerFunc(s.pushUnsubscribe), false))
 	mux.Handle("GET /manifest.webmanifest", s.protect(http.HandlerFunc(s.manifest), false))
 	// Every paper a session reads besides its default one lives under /p/{paper}.
-	// Sections stay at /sections: only a subject reader's own paper is editable.
 	mux.Handle("GET /p/{paper}/{$}", s.protect(http.HandlerFunc(s.edition), false))
 	mux.Handle("GET /p/{paper}/e/{date}", s.protect(http.HandlerFunc(s.edition), false))
 	mux.Handle("GET /p/{paper}/read/{date}/{item}", s.protect(http.HandlerFunc(s.story), false))
 	mux.Handle("GET /p/{paper}/search", s.protect(http.HandlerFunc(s.search), false))
 	mux.Handle("GET /p/{paper}/archive", s.protect(http.HandlerFunc(s.archive), false))
+	mux.Handle("GET /p/{paper}/sections", s.protect(http.HandlerFunc(s.sections), false))
+	mux.Handle("POST /p/{paper}/sections", s.protect(http.HandlerFunc(s.editSections), false))
+	mux.Handle("POST /p/{paper}/audio", s.protect(http.HandlerFunc(s.audioChoice), false))
 	mux.Handle("POST /p/{paper}/feedback", s.protect(http.HandlerFunc(s.feedback), false))
 	mux.Handle("POST /p/{paper}/push/subscribe", s.protect(http.HandlerFunc(s.pushSubscribe), false))
 	mux.Handle("POST /p/{paper}/push/unsubscribe", s.protect(http.HandlerFunc(s.pushUnsubscribe), false))
@@ -586,6 +588,27 @@ var signIn = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 
 func validCSRF(r *http.Request) bool {
 	return equal(current(r).scope.Session().CSRF, r.PostForm.Get("csrf"))
+}
+
+// otherPaper explains a write refused by samePaper.
+const otherPaper = "This page was opened for another paper, so nothing was saved. Reload it and try again."
+
+// samePaper reports whether a form was rendered for the paper its address now
+// selects. The default paper's address names no paper, and papers share section
+// keys, dates and item ids, so a page left open while the operator reorders the
+// papers would otherwise change the wrong one. The field only guards against
+// that: access always comes from the session. Pages from before the field send
+// none and are accepted.
+func samePaper(r *http.Request) bool {
+	sent := r.PostForm.Get("paper")
+	return sent == "" || sent == current(r).paper.ID
+}
+
+// wrongPaper is the page for a form samePaper refused.
+func (s *Server) wrongPaper(w http.ResponseWriter, r *http.Request) {
+	v := s.base(r)
+	v.Message, v.Detail, v.Spot, v.Home = "Nothing was saved", "This page was opened for another paper. Open the paper you want to change and try again.", "paper", true
+	s.renderStatus(w, http.StatusConflict, "message", v)
 }
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)

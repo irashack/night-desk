@@ -132,6 +132,10 @@ func (s *Server) audioChoice(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid CSRF token", 403)
 		return
 	}
+	if !samePaper(r) {
+		s.wrongPaper(w, r)
+		return
+	}
 	choice := r.PostForm.Get("audio")
 	if choice != "on" && choice != "off" {
 		http.Error(w, "Invalid form", 400)

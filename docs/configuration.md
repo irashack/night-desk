@@ -323,9 +323,11 @@ is re-read whenever the header changes rather than only at sign-in.
   from the configuration or the device unsubscribes; opening it asks for sign-in.
 - The agent API is unchanged: a shared paper has its own agent key like any other.
 - Only the default paper (at `/`) is saved for offline reading. A headline
-  notification (`push_headline`) opens its own paper; an empty one opens the paper that announced the newest edition among those the reader turned
-  notifications on for (through `/push/open`); offline it shows the saved default
-  paper, and the other papers need a connection.
+  notification (`push_headline`) opens its own paper; an empty one opens the paper
+  that announced the newest edition among those the reader turned notifications on
+  for (through `/push/open`). Offline, `/push/open` and the default paper's own
+  address show the saved paper; another paper's address says it is not saved and
+  links to the saved one.
 
 Health checks use `GET /healthz`. SIGTERM allows ten seconds for requests to
 finish. Backups require a fresh destination outside the data directory and include

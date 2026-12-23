@@ -448,6 +448,10 @@ func (s *Server) feedback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid CSRF token", 403)
 		return
 	}
+	if !samePaper(r) {
+		http.Error(w, otherPaper, http.StatusConflict)
+		return
+	}
 	switch s.recordFeedback(r, r.PostForm.Get("date"), r.PostForm.Get("item"), r.PostForm.Get("kind")) {
 	case nil:
 		w.WriteHeader(http.StatusNoContent)

@@ -69,6 +69,10 @@ func (s *Server) editSections(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid CSRF token", 403)
 		return
 	}
+	if !samePaper(r) {
+		s.wrongPaper(w, r)
+		return
+	}
 	p := current(r)
 	form := r.PostForm
 	action, key := form.Get("action"), form.Get("key")
@@ -133,7 +137,7 @@ func (s *Server) editSections(w http.ResponseWriter, r *http.Request) {
 			to = at + 1
 		}
 		if to < 0 || to >= len(sections) {
-			http.Redirect(w, r, "/sections", http.StatusSeeOther) // sections are only ever the default paper's
+			http.Redirect(w, r, p.base+"/sections", http.StatusSeeOther)
 			return
 		}
 		sections[at], sections[to] = sections[to], sections[at]
@@ -174,7 +178,7 @@ func (s *Server) editSections(w http.ResponseWriter, r *http.Request) {
 		s.renderStatus(w, http.StatusUnprocessableEntity, "sections", v)
 		return
 	}
-	http.Redirect(w, r, "/sections?done="+done, http.StatusSeeOther)
+	http.Redirect(w, r, p.base+"/sections?done="+done, http.StatusSeeOther)
 }
 
 func optionalText(v string) *string {
