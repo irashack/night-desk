@@ -115,6 +115,19 @@ test('a notification click opens the notified paper through /push/open', async (
   h.setNetwork(async () => { throw new Error('offline'); });
   assert.match(await (await h.navigate('/push/open')).text(), /owner-a/);
 });
+test('offline, another paper\u2019s address never shows the saved paper', async () => {
+  const h = harness();
+  h.setNetwork(async () => { throw new Error('offline'); });
+  let res = await h.navigate('/p/club/');
+  assert.equal(res.status, 503); assert.doesNotMatch(await res.text(), /href/, 'no link without a saved paper');
+  h.setNetwork(async (req) => typeof req === 'string' ? new Response('asset') : documentResponse()); await h.navigate('/');
+  h.setNetwork(async () => { throw new Error('offline'); });
+  res = await h.navigate('/p/club/');
+  const text = await res.text();
+  assert.equal(res.status, 503); assert.doesNotMatch(text, /owner-a/);
+  assert.match(text, /not saved offline/); assert.ok(text.includes('<a href="/">Open the saved paper</a>'), text);
+  assert.match(await (await h.navigate('/')).text(), /owner-a/, 'the saved paper stays');
+});
 test('a server error on a dated page keeps the saved paper', async () => {
   const h = harness();
   h.setNetwork(async (req) => typeof req === 'string' ? new Response('asset') : documentResponse()); await h.navigate('/');

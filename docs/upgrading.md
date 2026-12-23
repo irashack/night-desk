@@ -33,6 +33,17 @@ a migration. Changes made since the snapshot are absent after rollback.
 
 ## Release notes that need action
 
+### 0.20: pages are tied to their paper
+
+- A page's forms and buttons now name the paper they were shown for. If you reorder
+  `papers` so that `/` becomes another paper, a page still open from before the
+  reorder is refused (nothing is saved) instead of changing the new default paper.
+  Pages opened before the upgrade carry no name and cannot be checked, so ask
+  readers to reload before you reorder papers.
+- Offline, the address of a paper other than the reader's default one (`/p/{paper}/`,
+  where a headline notification leads) no longer shows the saved default paper. It
+  says that paper is not saved and links to the saved one.
+
 ### 0.14: audio edition (opt-in)
 
 Nothing changes until you opt in. Migration `028_edition_audio` adds an empty

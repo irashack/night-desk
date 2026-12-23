@@ -58,6 +58,8 @@ self.addEventListener('message', (event) => {
     event.waitUntil(serial(async () => { try { await saveLatest(await fetch('/', {cache: 'no-store', credentials: 'same-origin'}), revision); } catch (_) {} }));
   }
 });
+// A plain page for an address with nothing saved; text and link are our own.
+const offlinePage = (text, link) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Offline</title><p>${text}</p>${link && `<p>${link}</p>`}`, {status: 503, headers: {'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"}});
 self.addEventListener('fetch', (event) => {
   const req = event.request, url = new URL(req.url);
   if (url.origin !== self.location.origin || req.method !== 'GET') return;
@@ -70,16 +72,24 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/img/')) {
     event.respondWith((async () => { const c = await caches.open(PAPER); return await c.match(req) || fetch(req); })()); return;
   }
-  // Offline, a notification click (to /push/open or a headline's paper)
-  // shows the saved default paper.
-  if (req.mode === 'navigate' && (url.pathname === OPEN || /^\/p\/[a-z0-9][a-z0-9-]{0,63}\/$/.test(url.pathname))) {
+  // Offline, a notification click to /push/open names no paper and shows the
+  // saved default one. A paper's own address never shows another paper: it says
+  // so and links to the saved one.
+  if (req.mode === 'navigate' && url.pathname === OPEN) {
     event.respondWith(fetch(req).catch(async () => await (await caches.open(PAPER)).match('/') || fetch(req)));
+    return;
+  }
+  if (req.mode === 'navigate' && /^\/p\/[a-z0-9][a-z0-9-]{0,63}\/$/.test(url.pathname)) {
+    event.respondWith(fetch(req).catch(async () => {
+      const saved = await (await caches.open(PAPER)).match('/');
+      return offlinePage('This paper is not saved offline. Connect and try again.', saved ? '<a href="/">Open the saved paper</a>' : '');
+    }));
     return;
   }
   // A story's reading view is never saved: offline, say so with a way back.
   const story = req.mode === 'navigate' && url.pathname.match(/^(\/p\/[a-z0-9-]+)?\/read\/\d{4}-\d{2}-\d{2}\/[a-z0-9-]+$/);
   if (story) {
-    event.respondWith(fetch(req).catch(() => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Offline</title><p>This story's reading view is not saved offline. Connect and try again.</p><p><a href="${story[1] || ''}/">Back to the paper</a></p>`, {status: 503, headers: {'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"}})));
+    event.respondWith(fetch(req).catch(() => offlinePage("This story's reading view is not saved offline. Connect and try again.", `<a href="${story[1] || ''}/">Back to the paper</a>`)));
     return;
   }
   if (req.mode !== 'navigate' || (url.pathname !== '/' && !/^\/e\/\d{4}-\d{2}-\d{2}$/.test(url.pathname))) return;
