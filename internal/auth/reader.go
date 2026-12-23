@@ -36,8 +36,8 @@ type AccountLookup interface {
 	LocalAccount(ctx context.Context, username string) (exists, admin bool, err error)
 }
 
-// Access is one paper a session may read, and whether it reads it by subject
-// (its own paper) or through a group.
+// Access describes a readable paper. BySubject marks an owned paper,
+// including the fallback owner in local and no-sign-in modes.
 type Access struct {
 	Paper     string
 	BySubject bool
@@ -56,16 +56,16 @@ type ReaderScope struct {
 func (s ReaderScope) PaperScope() PaperScope { return s.paper }
 func (s ReaderScope) Session() Session       { return s.session }
 
-// Papers lists every paper the session reads: its subject paper first, then
-// group papers in configuration order.
+// Papers lists every paper the session reads: owned papers first, then
+// the other readable papers, in configuration order within each set.
 func (s ReaderScope) Papers() []Access { return slices.Clone(s.papers) }
 
 // BySubject reports whether the selected paper is read by subject.
 func (s ReaderScope) BySubject() bool { return s.subject }
 
-// CanEdit reports whether the reader may edit the selected paper's sections:
-// only a subject reader, on their own paper (always the default one).
-func (s ReaderScope) CanEdit() bool { return s.subject && s.Default() }
+// CanEdit reports whether the reader owns the selected paper and may
+// change its sections and audio setting.
+func (s ReaderScope) CanEdit() bool { return s.subject }
 
 // Refresh lists group papers the session read until its group membership
 // went stale; signing in again restores them if the reader is still a member.
@@ -113,9 +113,8 @@ func (s ReaderScope) For(paper string) (ReaderScope, bool) {
 
 var ErrUnmapped = errors.New("no paper for reader")
 
-// Readable lists the papers an identity reads under cfg: the first paper that
-// names its subject (the same first-match rule as before group readers), then
-// every paper with a group reader for one of groups.
+// Readable lists the papers an identity reads under cfg: all papers that
+// name its subject, then any additional papers its groups may read.
 //
 // Without sign-in (server.auth.mode none) the one reader reads every paper.
 // A local account also reads every paper whose readers list is empty; for an
@@ -157,13 +156,12 @@ func readable(cfg *config.Config, issuer, subject string, groups []string, admin
 func configured(cfg *config.Config, issuer, subject string, groups []string) []Access {
 	var out []Access
 	seen := map[string]bool{}
-subjects:
 	for _, paper := range cfg.Papers {
 		for _, reader := range paper.Readers {
 			if reader.Group == "" && reader.Issuer == issuer && reader.ResolvedSubject() == subject {
 				out = append(out, Access{Paper: paper.ID, BySubject: true})
 				seen[paper.ID] = true
-				break subjects
+				break
 			}
 		}
 	}

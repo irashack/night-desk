@@ -173,7 +173,7 @@ func (l *Loop) Tick(ctx context.Context) error {
 }
 
 // reads reports whether the subscription's reader still reads its paper under
-// the current configuration: by subject (the same first-match rule as sign-in)
+// the current configuration: by subject on any of their own papers
 // or through the groups their latest sign-in carried.
 func reads(c *config.Config, d store.PushDelivery) bool {
 	for _, a := range auth.Readable(c, d.Issuer, d.Subject, d.Groups) {

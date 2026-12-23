@@ -35,6 +35,9 @@ func papers(s ReaderScope) string {
 
 func TestReaderForms(t *testing.T) {
 	cfg := groupConfig()
+	// A group paper declared earlier stays behind both owned papers.
+	cfg.Papers[1].Readers = append(cfg.Papers[1].Readers, config.Reader{Issuer: "https://id.example", Group: "also"})
+	cfg.Papers[1], cfg.Papers[2] = cfg.Papers[2], cfg.Papers[1]
 	now := time.Now()
 	token := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("g", 32)))
 	session := func(subject string, groups ...string) readerLookup {
@@ -46,9 +49,9 @@ func TestReaderForms(t *testing.T) {
 		want          string
 		err           error
 	}{
-		// Subject first (only the first paper naming it), then group papers in order.
-		{"subject only", "reader-one", nil, "own*", nil},
-		{"subject and group", "reader-one", []string{"family"}, "own*,shared", nil},
+		// All subject matches first, then group papers in order.
+		{"subject only", "reader-one", nil, "own*,second*", nil},
+		{"subject and group", "reader-one", []string{"family", "also"}, "own*,second*,shared", nil},
 		{"group only", "reader-z", []string{"friends"}, "shared,friends", nil},
 		{"other issuer's group", "reader-z", []string{"nobody"}, "", ErrUnmapped},
 		{"unmapped", "reader-z", nil, "", ErrUnmapped},
@@ -66,14 +69,15 @@ func TestReaderForms(t *testing.T) {
 		t.Fatal("subject paper not selected first")
 	}
 	shared, ok := scope.For("shared")
-	if !ok || shared.BySubject() || shared.Default() || shared.PaperScope().PaperID() != "shared" {
+	if !ok || shared.CanEdit() || shared.BySubject() || shared.Default() || shared.PaperScope().PaperID() != "shared" {
 		t.Fatal("group paper selection")
 	}
 	if _, ok = scope.For("friends"); ok {
 		t.Fatal("a paper of another group selected")
 	}
-	if _, ok = scope.For("second"); ok {
-		t.Fatal("a second subject mapping selected (first match only)")
+	second, ok := shared.For("second")
+	if !ok || !second.CanEdit() || second.Default() || second.PaperScope().PaperID() != "second" {
+		t.Fatal("second subject paper should be editable without becoming the default")
 	}
 }
 
@@ -83,14 +87,19 @@ func TestGroupMembershipExpires(t *testing.T) {
 	token := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("h", 32)))
 	lookup := readerLookup{Session{Hash: sha256.Sum256([]byte(token)), Issuer: "https://id.example", Subject: "reader-one", Groups: []string{"family"}, GroupsChecked: true, Created: signedIn, Expires: signedIn.Add(720 * time.Hour)}}
 	later := signedIn.Add(24 * time.Hour)
-	// A subject reader keeps their own paper and loses the group paper.
+	// Losing group membership must not affect a paper also owned directly.
+	cfg.Papers[1].Readers = append(cfg.Papers[1].Readers, cfg.Papers[2].Readers[0])
 	scope, err := AuthenticateReader(context.Background(), lookup, cfg, token, later, time.Hour)
-	if err != nil || papers(scope) != "own*" || strings.Join(scope.Refresh(), ",") != "shared" || !scope.CanEdit() {
+	if err != nil || papers(scope) != "own*,second*" || strings.Join(scope.Refresh(), ",") != "shared" || !scope.CanEdit() {
 		t.Fatal("stale groups still granted", papers(scope), scope.Refresh(), err)
 	}
 	if _, ok := scope.For("shared"); ok {
 		t.Fatal("stale group paper selected")
 	}
+	if second, ok := scope.For("second"); !ok || !second.CanEdit() || scope.NeedsSignIn("second") {
+		t.Fatal("expired membership affected direct access")
+	}
+	cfg.Papers[1].Readers = cfg.Papers[1].Readers[:1]
 	// A reader admitted only by group must sign in again.
 	lookup.session.Subject = "reader-z"
 	if _, err = AuthenticateReader(context.Background(), lookup, cfg, token, later, time.Hour); err != ErrUnauthorized {
@@ -132,7 +141,7 @@ func TestUncheckedGroupsAskForSignIn(t *testing.T) {
 	token := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("u", 32)))
 	lookup := readerLookup{Session{Hash: sha256.Sum256([]byte(token)), Issuer: "https://id.example", Subject: "reader-one", Created: now, Expires: now.Add(720 * time.Hour)}}
 	scope, err := AuthenticateReader(context.Background(), lookup, cfg, token, now, time.Hour)
-	if err != nil || papers(scope) != "own*" || len(scope.Refresh()) != 0 {
+	if err != nil || papers(scope) != "own*,second*" || len(scope.Refresh()) != 0 {
 		t.Fatal("unchecked subject session", papers(scope), scope.Refresh(), err)
 	}
 	if !scope.NeedsSignIn("shared") || !scope.NeedsSignIn("friends") || scope.NeedsSignIn("second") || scope.NeedsSignIn("own") || scope.NeedsSignIn("missing") {
@@ -142,14 +151,14 @@ func TestUncheckedGroupsAskForSignIn(t *testing.T) {
 	lookup.session.Issuer = "https://other.example"
 	lookup.session.Subject = "reader-one"
 	cfg.Papers[0].Readers = append(cfg.Papers[0].Readers, config.Reader{Issuer: "https://other.example", Subject: "reader-one"})
-	if scope, err = AuthenticateReader(context.Background(), lookup, cfg, token, now, time.Hour); err != nil || !scope.NeedsSignIn("friends") || scope.NeedsSignIn("shared") {
+	if scope, err = AuthenticateReader(context.Background(), lookup, cfg, token, now, time.Hour); err != nil || papers(scope) != "own*" || !scope.NeedsSignIn("friends") || scope.NeedsSignIn("shared") {
 		t.Fatal("other issuer", err)
 	}
 	// Checked, current groups without the paper: a plain 404 stays.
 	lookup.session.Issuer = "https://id.example"
 	lookup.session.GroupsChecked = true
 	lookup.session.Groups = []string{"family"}
-	if scope, err = AuthenticateReader(context.Background(), lookup, cfg, token, now, time.Hour); err != nil || papers(scope) != "own*,shared" || scope.NeedsSignIn("friends") {
+	if scope, err = AuthenticateReader(context.Background(), lookup, cfg, token, now, time.Hour); err != nil || papers(scope) != "own*,second*,shared" || scope.NeedsSignIn("friends") {
 		t.Fatal("checked session asks for sign-in", papers(scope), err)
 	}
 	// Stale: every group paper of the issuer may ask, the ones it read show in the switcher.

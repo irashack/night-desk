@@ -38,6 +38,14 @@ func TestReadableLocal(t *testing.T) {
 	if got := readable(cfg, config.LocalIssuer, "bob", nil, true); !reflect.DeepEqual(got, []Access{{"a", true}, {"b", false}, {"c", false}}) {
 		t.Fatal(got)
 	}
+	// A second explicit grant comes before open papers and does not give
+	// even an administrator edit rights on those open papers.
+	cfg.Papers = append(cfg.Papers, config.Paper{ID: "d", Readers: cfg.Papers[0].Readers})
+	for _, admin := range []bool{false, true} {
+		if got := readable(cfg, config.LocalIssuer, "bob", nil, admin); !reflect.DeepEqual(got, []Access{{"a", true}, {"d", true}, {"b", false}, {"c", false}}) {
+			t.Fatal(got)
+		}
+	}
 	// Other issuers read nothing in local mode.
 	for _, issuer := range []string{"https://id.example", config.NoneIssuer, config.ProxyIssuer, ""} {
 		if got := Readable(cfg, issuer, "ada", nil); got != nil {
