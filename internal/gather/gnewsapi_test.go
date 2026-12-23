@@ -184,6 +184,9 @@ func TestGNewsSections(t *testing.T) {
 			for _, c := range d.posted {
 				if c.Origin != "" {
 					got = c.Section
+					if c.SectionFixed != (tc.section != "") {
+						t.Errorf("section_fixed = %v", c.SectionFixed)
+					}
 				}
 			}
 			if got != tc.want {
@@ -195,10 +198,10 @@ func TestGNewsSections(t *testing.T) {
 
 func TestGNewsNeverReachesAnApprovedPrivateService(t *testing.T) {
 	d := newGNewsDesk(t)
-	d.paper.Gather.AllowPrivate = []string{"service.example:80"}
-	d.reply = okReply("s1", "news", hit("Inside", "http://service.example/private", late))
-	d.run(t)
-	if d.pages["service.example/private"] != 0 {
+	d.paper.Gather.AllowPrivate = []string{"service.example:80", "gnews.io:443"}
+	d.reply = okReply("s1", "news", hit("Inside", "http://service.example/private", late), hit("Provider", "https://gnews.io/private", late))
+	result := d.run(t)
+	if d.pages["service.example/private"] != 0 || result.Unavailable != 2 || len(result.Health) != 1 {
 		t.Fatal("a GNews link reached an approved private service")
 	}
 }
@@ -270,5 +273,31 @@ func TestGNewsSnapshotsAreReusedThenForgotten(t *testing.T) {
 	d.run(t)
 	if len(d.w.snapshots) != 0 {
 		t.Fatal("stories the search no longer returns stay in memory")
+	}
+}
+
+func TestOnlyUnnamedGNewsSearchesOfferOtherSections(t *testing.T) {
+	now := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
+	at := now.Add(-13 * time.Hour)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		list := []candidate.Candidate{}
+		if r.URL.Query().Get("section") == "games" {
+			for i, fixed := range []bool{true, false} {
+				list = append(list, candidate.Candidate{ID: int64(i + 1), Section: "games", CanonicalURL: fmt.Sprintf("https://daily.example/%d", i), Outlet: "Daily", Title: "Story", Text: long, State: "ok", FetchedAt: now, PublishedAt: &at, Origin: candidate.OriginGNewsAPI, SectionFixed: fixed})
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"candidates": list})
+	}))
+	defer api.Close()
+	w, _ := New(api.URL, "key", nil)
+	w.now = func() time.Time { return now }
+	got, err := w.draftCandidates(context.Background(), config.Paper{Sections: []config.Section{{Key: "games"}, {Key: "arts"}}}, false)
+	if err != nil || len(got) != 2 {
+		t.Fatal(got, err)
+	}
+	for _, c := range got {
+		if fixed := c.ID == "1"; (len(c.Sections) == 0) != fixed {
+			t.Errorf("candidate %s offers %v", c.ID, c.Sections)
+		}
 	}
 }

@@ -327,6 +327,12 @@ targets that declared key. Omit it to use sections that inherit paper sources.
 Searches pause if an edit removes their target or leaves no inheriting section
 for an untargeted search.
 
+The worker asks after it has read the paper's feeds, so a story found in both
+keeps the feed's copy. A GNews story carries its publication time to the writer
+and shows it in the reader. When a search cannot run because the requests are
+used up, the key is refused or GNews is unavailable, the worker logs one line and
+the paper's other sources carry on.
+
 The [limits](https://gnews.io/docs/error-handling) apply across all papers.
 Each worker request can start one search, the least recently started one due
 for that paper. With N configured searches across the installation, each waits

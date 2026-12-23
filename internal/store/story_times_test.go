@@ -2,12 +2,14 @@ package store_test
 
 import (
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/irashack/night-desk/internal/candidate"
 	"github.com/irashack/night-desk/internal/edition"
+	"github.com/irashack/night-desk/internal/store"
 )
 
 func TestEditionStoryTimesOutliveCandidates(t *testing.T) {
@@ -17,7 +19,7 @@ func TestEditionStoryTimesOutliveCandidates(t *testing.T) {
 	published := now.Add(-13 * time.Hour)
 	delayed := exampleCandidate()
 	delayed.CanonicalURL, delayed.Aliases = "https://late.example/story", []string{"https://late.example/alias"}
-	delayed.Origin, delayed.PublishedAt, delayed.WireGroup = candidate.OriginGNewsAPI, &published, nil
+	delayed.Origin, delayed.PublishedAt, delayed.WireGroup, delayed.SectionFixed = candidate.OriginGNewsAPI, &published, nil, true
 	ordinary := exampleCandidate()
 	if err := s.UpsertCandidates(ctx, a, []candidate.Candidate{delayed, ordinary}); err != nil {
 		t.Fatal(err)
@@ -31,6 +33,9 @@ func TestEditionStoryTimesOutliveCandidates(t *testing.T) {
 		origins := map[string]string{}
 		for _, c := range list {
 			origins[c.CanonicalURL] = c.Origin
+			if c.SectionFixed != (c.Origin != "") {
+				t.Fatalf("section_fixed lost: %+v", c)
+			}
 		}
 		if len(origins) != 2 || origins[delayed.CanonicalURL] != candidate.OriginGNewsAPI || origins[ordinary.CanonicalURL] != "" {
 			t.Fatalf("origins %v", origins)
@@ -66,13 +71,21 @@ func TestEditionStoryTimesOutliveCandidates(t *testing.T) {
 	if got, err = s.EditionStoryTimes(ctx, b, date); err != nil || len(got) != 0 {
 		t.Fatalf("paper isolation: %v %v", got, err)
 	}
-	// Replacing the edition replaces its times.
-	ed.Sections[0].Items = ed.Sections[0].Items[2:]
+	// Corrections keep the times, though the candidates are gone: of another
+	// item, and of a delayed item's own link when it still names that story.
+	ed.Sections[0].Items[2].Title = "Corrected"
+	ed.Sections[0].Items[0].URL += "?utm_source=example"
 	if err = s.Publish(ctx, a, date, ed, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, err = s.EditionStoryTimes(ctx, a, date); err != nil || len(got) != 0 {
-		t.Fatalf("replaced edition: %v %v", got, err)
+	if got, err = s.EditionStoryTimes(ctx, a, date); err != nil || len(got) != 2 || !got["late"].Equal(published) || !got["alias"].Equal(published) {
+		t.Fatalf("corrected edition: %v %v", got, err)
+	}
+	// A time cannot pass to another story: its item ID cannot either.
+	ed.Sections[0].Items[0].URL = "https://elsewhere.example/a"
+	var identity *store.ItemIdentityError
+	if err = s.Publish(ctx, a, date, ed, nil); !errors.As(err, &identity) {
+		t.Fatal("an item ID moved to another story", err)
 	}
 }
 

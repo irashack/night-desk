@@ -12,14 +12,8 @@ import (
 	"github.com/irashack/night-desk/internal/config"
 )
 
-const (
-	// maxGNewsHits is what one GNews search returns at most.
-	maxGNewsHits = 10
-	// gnewsSource stands for where GNews hits come from when a link's host is
-	// authorized: a public source, which never reaches an approved private
-	// service.
-	gnewsSource = "https://gnews.io/"
-)
+// maxGNewsHits is what one GNews search returns at most.
+const maxGNewsHits = 10
 
 // GNewsSearch is the outcome of the server's GNews search in a run. Status is
 // empty when the paper has none; RetryAt is zero when the server gave no time.
@@ -136,10 +130,12 @@ func (w *Worker) gnewsJobs(ctx context.Context, run gnewsRun) ([]*job, error) {
 		}
 		published := hit.PublishedAt.UTC()
 		j := &job{original: link, link: link, feed: feed, c: candidate.Candidate{
-			Section: key, CanonicalURL: link, Title: title, Outlet: outlet, Origin: candidate.OriginGNewsAPI,
+			Section: key, CanonicalURL: link, Title: title, Outlet: outlet, Origin: candidate.OriginGNewsAPI, SectionFixed: found.Section != "",
 			PublishedAt: &published, FetchedAt: now.UTC(), State: "unavailable",
 		}}
-		if run.fetcher.allow.Reached(gnewsSource, link) {
+		// No source host: a hit never uses an approved private service, not
+		// even one listed under the provider's own name.
+		if run.fetcher.allow.Reached("", link) {
 			if s := w.snapshots[link]; s != nil && s.link == link {
 				j.snap = s
 			} else {

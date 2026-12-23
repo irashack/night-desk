@@ -422,6 +422,9 @@ func (w *Worker) draftCandidates(ctx context.Context, p config.Paper, feedsOnly 
 				continue
 			}
 			d := drafting.Candidate{ID: strconv.FormatInt(c.ID, 10), Section: c.Section, URL: c.CanonicalURL, Outlet: c.Outlet, Title: c.Title, Text: text, Byline: strings.Join(c.Byline, ", "), Aliases: c.Aliases, Sections: others}
+			if c.SectionFixed {
+				d.Sections = nil
+			}
 			if c.Origin != "" && c.PublishedAt != nil {
 				d.Published = c.PublishedAt.In(zone).Format(time.RFC3339)
 			}

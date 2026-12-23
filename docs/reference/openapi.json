@@ -120,6 +120,9 @@
                           "section": {
                             "type": "string"
                           },
+                          "section_fixed": {
+                            "type": "boolean"
+                          },
                           "state": {
                             "type": "string"
                           },
@@ -502,6 +505,9 @@
                         },
                         "section": {
                           "type": "string"
+                        },
+                        "section_fixed": {
+                          "type": "boolean"
                         },
                         "state": {
                           "type": "string"

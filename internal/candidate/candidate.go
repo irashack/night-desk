@@ -32,6 +32,9 @@ type Candidate struct {
 	// Origin is OriginGNewsAPI for a GNews result, which arrives hours after
 	// publication, and empty for every other source.
 	Origin string `json:"origin,omitempty" enum:"gnews_api"`
+	// SectionFixed says the operator's search named the section, so drafting
+	// must not move the story to another one.
+	SectionFixed bool `json:"section_fixed,omitempty"`
 }
 
 // OriginGNewsAPI marks a candidate found by a GNews search.

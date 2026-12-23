@@ -19,10 +19,10 @@ and stored data keep the [upgrade promise](upgrading.md).
 In this order (maintainer, 2026-12-14):
 
 1. More looks, each a stylesheet over shared tokens.
-2. Connect gathering and the reader to the optional [GNews API](configuration.md#gnews-api)
-   searches and shared quota on the server. Show the original publication time.
-   The free plan is for non-commercial papers and runs 12 hours late
-   ([#112](https://github.com/irashack/night-desk/issues/112)).
+
+[GNews](configuration.md#gnews-api) has shipped as an optional source, off by
+default, with the operator's own key. Its free plan is for non-commercial papers
+and runs 12 hours late ([#112](https://github.com/irashack/night-desk/issues/112)).
 
 A reader with several papers of their own has shipped: the operator names the same
 reader on each paper, and the reader edits each one

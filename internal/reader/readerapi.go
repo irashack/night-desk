@@ -297,6 +297,8 @@ type apiOpinion struct {
 	Source string `json:"source"`
 	Stance string `json:"stance,omitempty"`
 	Lean   string `json:"lean,omitempty"`
+	// PublishedAt is set for a column from a delayed source, as on apiItem.
+	PublishedAt *time.Time `json:"published_at,omitempty"`
 }
 
 type apiFollowUp struct {
@@ -420,6 +422,14 @@ func imagePath(name string) string {
 	return apiPrefix + "/images/" + name
 }
 
+// api is the time as the reader API sends it: absent when there is none.
+func (t *storyTime) api() *time.Time {
+	if t == nil {
+		return nil
+	}
+	return &t.Time
+}
+
 func toAPIItem(iv itemView) apiItem {
 	it := apiItem{Item: iv.Item, Readable: iv.Read != "" && !iv.FetchOnOpen, Fetchable: iv.FetchOnOpen, Feedback: apiFeedbackState{Saved: iv.Saved}}
 	it.Image = imagePath(iv.Image)
@@ -430,7 +440,7 @@ func toAPIItem(iv itemView) apiItem {
 		it.Feedback.Vote = "down"
 	}
 	for _, o := range iv.Opinions {
-		it.Opinions = append(it.Opinions, apiOpinion{Title: o.Title, URL: o.URL, Source: o.Source, Stance: o.Stance, Lean: o.Lean})
+		it.Opinions = append(it.Opinions, apiOpinion{Title: o.Title, URL: o.URL, Source: o.Source, Stance: o.Stance, Lean: o.Lean, PublishedAt: o.Published.api()})
 	}
 	for _, f := range iv.Later {
 		it.Later = append(it.Later, apiFollowUp{Title: f.Title, URL: f.URL, Outlet: f.Outlet, Gathered: f.Gathered})
@@ -439,9 +449,7 @@ func toAPIItem(iv itemView) apiItem {
 		it.Coverage = &apiCoverage{Left: b.Left, Center: b.Center, Right: b.Right, Unrated: b.Unrated, Opinion: b.Opinion, Blindspot: b.Blindspot, Window: iv.CoverageWindow, Attribution: b.Attribution}
 	}
 	it.Provenance = toAPIProvenance(iv.Provenance)
-	if iv.Published != nil {
-		it.PublishedAt = &iv.Published.Time
-	}
+	it.PublishedAt = iv.Published.api()
 	return it
 }
 
@@ -724,6 +732,11 @@ func (s *Server) attachedItem(r *http.Request, date, id string) (*itemView, erro
 				return nil, err
 			}
 			iv.Provenance = checks[it.ID]
+			published, err := s.storyTimes(r.Context(), scope, date, p.paper.Timezone)
+			if err != nil {
+				return nil, err
+			}
+			iv.Published = published[it.ID]
 			return &iv, nil
 		}
 	}

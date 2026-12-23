@@ -137,14 +137,12 @@ func (s *Server) story(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.Provenance = checks[item.ID]
-	times, err := s.Store.EditionStoryTimes(r.Context(), scope, date)
+	published, err := s.storyTimes(r.Context(), scope, date, v.Paper.Timezone)
 	if err != nil {
 		http.Error(w, "Reader unavailable", 500)
 		return
 	}
-	if at, ok := times[item.ID]; ok {
-		sv.Published = &storyTime{at.In(paperZone(v.Paper.Timezone))}
-	}
+	sv.Published = published[item.ID]
 	if len(sv.Paragraphs) == 0 {
 		sv.Paragraphs = nil
 	}
