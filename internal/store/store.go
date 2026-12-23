@@ -194,6 +194,9 @@ func publishTx(ctx context.Context, tx *sql.Tx, eventPaper config.Paper, date st
 	if err = recordItemIdentities(ctx, tx, paper, date, e); err != nil {
 		return err
 	}
+	if err = recordStoryTimes(ctx, tx, paper, date, e); err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM edition_review WHERE paper_id=? AND date=?", paper, date); err != nil {
 		return err
 	}

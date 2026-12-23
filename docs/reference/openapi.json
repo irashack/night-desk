@@ -94,6 +94,12 @@
                           "id": {
                             "type": "integer"
                           },
+                          "origin": {
+                            "enum": [
+                              "gnews_api"
+                            ],
+                            "type": "string"
+                          },
                           "outlet": {
                             "type": "string"
                           },
@@ -470,6 +476,12 @@
                         },
                         "id": {
                           "type": "integer"
+                        },
+                        "origin": {
+                          "enum": [
+                            "gnews_api"
+                          ],
+                          "type": "string"
                         },
                         "outlet": {
                           "type": "string"

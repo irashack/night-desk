@@ -60,6 +60,8 @@ type Paper struct {
 	Deadline  *string `json:"deadline"`
 	DraftLead string  `json:"draft_lead"`
 	Timezone  string  `json:"timezone"`
+	// GNewsAPI says the server can run GNews searches for this paper.
+	GNewsAPI bool `json:"gnews_api"`
 }
 
 // schedule is the paper's drafting schedule.
@@ -110,6 +112,8 @@ type Result struct {
 	// DraftOpens is when this worker's drafting window next opens, if later
 	// than the end of the run; zero when it is open or the worker never drafts.
 	DraftOpens time.Time
+	// GNews is the outcome of the paper's GNews search, if it has one.
+	GNews GNewsSearch
 }
 
 func New(server, key string, extractor Extractor) (*Worker, error) {
@@ -351,12 +355,26 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 			}
 		}
 	}
+	if p.GNewsAPI && !w.past(stop) {
+		found, err := w.gnewsJobs(ctx, gnewsRun{sections: p.Sections, inheriting: inheriting, placed: placed, seen: seen, filter: filter, fetcher: fetcher, feeds: feedCache, result: &result})
+		if err != nil {
+			failures = append(failures, err)
+		}
+		jobs = append(jobs, found...)
+	}
 	// Articles are fetched together, then assembled in feed order, so the
 	// result does not depend on which page arrived first.
 	deferred := map[*job]bool{}
 	for _, j := range fetcher.fetchAll(ctx, jobs, w.Concurrency, stop) {
 		deferred[j] = true
-		result.Deferred++
+		if j.c.Origin == candidate.OriginGNewsAPI {
+			// The search is not due again yet, so another pass right away would
+			// not find these.
+			result.GNews.Hits--
+			result.GNews.Skipped++
+		} else {
+			result.Deferred++
+		}
 		if s := w.snapshots[j.original]; s != nil {
 			kept[j.original] = s
 		}

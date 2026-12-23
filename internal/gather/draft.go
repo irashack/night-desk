@@ -344,6 +344,10 @@ func (w *Worker) draftCandidates(ctx context.Context, p config.Paper, feedsOnly 
 	if len(p.Sections) == 0 {
 		return out, nil
 	}
+	zone, err := time.LoadLocation(p.Timezone)
+	if err != nil {
+		zone = time.UTC
+	}
 	sectionBytes := maxDraftTextBytes / len(p.Sections)
 	sectionCount := min(maxDraftPerSection, maxDraftCandidates/len(p.Sections))
 	// Each candidate gets an equal share of its section's text budget, so a
@@ -418,6 +422,9 @@ func (w *Worker) draftCandidates(ctx context.Context, p config.Paper, feedsOnly 
 				continue
 			}
 			d := drafting.Candidate{ID: strconv.FormatInt(c.ID, 10), Section: c.Section, URL: c.CanonicalURL, Outlet: c.Outlet, Title: c.Title, Text: text, Byline: strings.Join(c.Byline, ", "), Aliases: c.Aliases, Sections: others}
+			if c.Origin != "" && c.PublishedAt != nil {
+				d.Published = c.PublishedAt.In(zone).Format(time.RFC3339)
+			}
 			if c.WireGroup != nil {
 				d.WireGroup = *c.WireGroup
 			}

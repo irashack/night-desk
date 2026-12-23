@@ -73,15 +73,15 @@ func (s *Store) UpsertCandidates(ctx context.Context, scope auth.PaperScope, bat
 		}
 		var id int64
 		if err = tx.QueryRowContext(ctx, `INSERT INTO candidates
-		 (paper_id,section,canonical_url,aliases,outlet,title,published_at,fetched_at,byline,text,state,wire_group,repeat)
-		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(paper_id,canonical_url) DO UPDATE SET aliases=excluded.aliases,
+		 (paper_id,section,canonical_url,aliases,outlet,title,published_at,fetched_at,byline,text,state,wire_group,repeat,origin)
+		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(paper_id,canonical_url) DO UPDATE SET aliases=excluded.aliases,
 		   title=CASE WHEN candidates.state<>'ok' AND excluded.state='ok' THEN excluded.title ELSE candidates.title END,
 		   byline=CASE WHEN candidates.state<>'ok' AND excluded.state='ok' THEN excluded.byline ELSE candidates.byline END,
 		   text=CASE WHEN candidates.state<>'ok' AND excluded.state='ok' THEN excluded.text ELSE candidates.text END,
 		   fetched_at=CASE WHEN candidates.state<>'ok' AND excluded.state='ok' THEN excluded.fetched_at ELSE candidates.fetched_at END,
 		   state=CASE WHEN excluded.state='ok' THEN 'ok' ELSE candidates.state END
 		 RETURNING id`,
-			paper, c.Section, c.CanonicalURL, string(aliasJSON), c.Outlet, c.Title, published, c.FetchedAt.UTC().Format(candidateTime), string(bylineJSON), c.Text, c.State, c.WireGroup, c.Repeat).Scan(&id); err != nil {
+			paper, c.Section, c.CanonicalURL, string(aliasJSON), c.Outlet, c.Title, published, c.FetchedAt.UTC().Format(candidateTime), string(bylineJSON), c.Text, c.State, c.WireGroup, c.Repeat, c.Origin).Scan(&id); err != nil {
 			return err
 		}
 		if c.WireGroup != nil {
@@ -147,7 +147,7 @@ func (s *Store) Candidates(ctx context.Context, scope auth.PaperScope, section s
 	if !since.IsZero() {
 		cutoff = since.UTC().Format(candidateTime)
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id,c.section,c.canonical_url,c.aliases,c.outlet,c.title,c.published_at,c.fetched_at,c.byline,c.text,c.state,g.group_id,c.repeat
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id,c.section,c.canonical_url,c.aliases,c.outlet,c.title,c.published_at,c.fetched_at,c.byline,c.text,c.state,g.group_id,c.repeat,c.origin
 	 FROM candidates c LEFT JOIN candidate_groups g ON g.paper_id=c.paper_id AND g.candidate_id=c.id
 	 WHERE c.paper_id=? AND (?='' OR c.section=?) AND (?='' OR c.fetched_at>=?) ORDER BY c.fetched_at DESC,c.id DESC`, paper, section, section, cutoff, cutoff)
 	if err != nil {
@@ -159,7 +159,7 @@ func (s *Store) Candidates(ctx context.Context, scope auth.PaperScope, section s
 		var c candidate.Candidate
 		var aliases, byline, fetched string
 		var published sql.NullString
-		if err := rows.Scan(&c.ID, &c.Section, &c.CanonicalURL, &aliases, &c.Outlet, &c.Title, &published, &fetched, &byline, &c.Text, &c.State, &c.WireGroup, &c.Repeat); err != nil {
+		if err := rows.Scan(&c.ID, &c.Section, &c.CanonicalURL, &aliases, &c.Outlet, &c.Title, &published, &fetched, &byline, &c.Text, &c.State, &c.WireGroup, &c.Repeat, &c.Origin); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(aliases), &c.Aliases); err != nil {
@@ -358,7 +358,9 @@ type LaterCandidate struct {
 	Aliases       []string
 	Outlet, Title string
 	FetchedAt     time.Time
-	Grouped       []string
+	// PublishedAt is set for a delayed source only: when the outlet published.
+	PublishedAt *time.Time
+	Grouped     []string
 }
 
 // LaterCandidates returns at most limit available snapshots fetched at or after
@@ -382,11 +384,11 @@ func (s *Store) LaterCandidates(ctx context.Context, scope auth.PaperScope, sinc
 	 JOIN candidates a ON a.paper_id=g.paper_id AND a.id=g.candidate_id
 	 JOIN json_each(json_insert(a.aliases,'$[#]',a.canonical_url)) u
 	 WHERE g.paper_id=? AND u.value IN (SELECT value FROM json_each(?)))
-	 SELECT c.canonical_url,c.aliases,c.outlet,c.title,c.fetched_at,
+	 SELECT c.canonical_url,c.aliases,c.outlet,c.title,c.fetched_at,CASE WHEN c.origin<>'' THEN c.published_at END,
 	 (SELECT json_group_array(x.link) FROM anchors x WHERE x.group_id=g.group_id)
 	 FROM candidates c LEFT JOIN candidate_groups g ON g.paper_id=c.paper_id AND g.candidate_id=c.id
-	 WHERE c.paper_id=? AND c.state='ok' AND c.fetched_at>=? ORDER BY c.fetched_at DESC,c.id DESC LIMIT ?`,
-		paper, string(wanted), paper, since.UTC().Format(candidateTime), limit)
+	 WHERE c.paper_id=? AND c.state='ok' AND c.fetched_at>=? AND (c.origin='' OR c.published_at>=?) ORDER BY c.fetched_at DESC,c.id DESC LIMIT ?`,
+		paper, string(wanted), paper, since.UTC().Format(candidateTime), since.UTC().Format(candidateTime), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -395,7 +397,8 @@ func (s *Store) LaterCandidates(ctx context.Context, scope auth.PaperScope, sinc
 	for rows.Next() {
 		var c LaterCandidate
 		var aliases, fetched, grouped string
-		if err := rows.Scan(&c.CanonicalURL, &aliases, &c.Outlet, &c.Title, &fetched, &grouped); err != nil {
+		var published sql.NullString
+		if err := rows.Scan(&c.CanonicalURL, &aliases, &c.Outlet, &c.Title, &fetched, &published, &grouped); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(aliases), &c.Aliases); err != nil {
@@ -406,6 +409,13 @@ func (s *Store) LaterCandidates(ctx context.Context, scope auth.PaperScope, sinc
 		}
 		if c.FetchedAt, err = time.Parse(time.RFC3339Nano, fetched); err != nil {
 			return nil, err
+		}
+		if published.Valid {
+			t, err := time.Parse(time.RFC3339Nano, published.String)
+			if err != nil {
+				return nil, err
+			}
+			c.PublishedAt = &t
 		}
 		out = append(out, c)
 	}

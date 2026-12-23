@@ -696,7 +696,9 @@ desktop-width window the bar runs across the top beside Today and Archive, and t
 paper widens: the front page sets the lead beside the section index and sections
 set their stories in columns. A past edition's news lists up to three later articles
 on the same story under "Since published", from candidates the gathering worker
-stored after that date; without a worker there are none. Each story has "Read
+stored after that date; without a worker there are none. A story found through GNews
+shows when its outlet published it, and one published before the edition is never
+listed as later coverage. Each story has "Read
 here" beside its outlet link ("Fetch and read" while the paper holds no text for
 it yet): it opens the reading view (`/read/<date>/<item>`),
 the story's text set in the paper's type with a sticky "Back to the paper" bar

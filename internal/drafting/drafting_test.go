@@ -436,3 +436,19 @@ func TestSectionFitPlacesInheritedCandidates(t *testing.T) {
 		t.Fatalf("unknown alternative: %v", err)
 	}
 }
+
+func TestDraftTellsTheWriterAboutDelayedStories(t *testing.T) {
+	now := time.Date(2026, 10, 31, 1, 0, 0, 0, time.UTC)
+	for _, at := range []string{"", "2026-10-29T22:15:00-05:00"} {
+		f := &fakeModels{t: t, draft: goodDraft}
+		pool := candidates()
+		pool[0].Published = at
+		if _, _, err := Draft(context.Background(), Models{Fast: f, Writer: f}, paper(), "", pool, now); err != nil {
+			t.Fatal(err)
+		}
+		writer := f.requests[2].Messages
+		if strings.Contains(writer[0].Content, delayedRule) != (at != "") || strings.Contains(writer[1].Content, `"published_at"`) != (at != "") {
+			t.Fatalf("published %q: rule or time wrong in %+v", at, writer)
+		}
+	}
+}

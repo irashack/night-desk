@@ -29,7 +29,13 @@ type Candidate struct {
 	State        string     `json:"state"`
 	WireGroup    *string    `json:"wire_group,omitempty"`
 	Repeat       bool       `json:"repeat"`
+	// Origin is OriginGNewsAPI for a GNews result, which arrives hours after
+	// publication, and empty for every other source.
+	Origin string `json:"origin,omitempty" enum:"gnews_api"`
 }
+
+// OriginGNewsAPI marks a candidate found by a GNews search.
+const OriginGNewsAPI = "gnews_api"
 
 type Problem struct {
 	Path string `json:"path"`
@@ -91,6 +97,12 @@ func Validate(c Candidate) []Problem {
 	}
 	if c.PublishedAt != nil && (c.PublishedAt.IsZero() || c.PublishedAt.Year() < 1 || c.PublishedAt.Year() > 9999) {
 		add("published_at", "must be a non-zero RFC 3339 timestamp")
+	}
+	if c.Origin != "" && c.Origin != OriginGNewsAPI {
+		add("origin", "must be gnews_api or omitted")
+	}
+	if c.Origin == OriginGNewsAPI && c.PublishedAt == nil {
+		add("published_at", "is required when origin is gnews_api")
 	}
 	if len(c.Byline) > 32 {
 		add("byline", "must contain at most 32 authors")

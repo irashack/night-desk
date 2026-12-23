@@ -344,6 +344,9 @@ type apiItem struct {
 	Later      []apiFollowUp    `json:"later,omitempty"`
 	Coverage   *apiCoverage     `json:"coverage,omitempty"`
 	Provenance *apiProvenance   `json:"provenance,omitempty"`
+	// PublishedAt is when a story from a delayed source appeared at its
+	// outlet; other stories carry no time.
+	PublishedAt *time.Time `json:"published_at,omitempty"`
 }
 
 type apiSection struct {
@@ -436,6 +439,9 @@ func toAPIItem(iv itemView) apiItem {
 		it.Coverage = &apiCoverage{Left: b.Left, Center: b.Center, Right: b.Right, Unrated: b.Unrated, Opinion: b.Opinion, Blindspot: b.Blindspot, Window: iv.CoverageWindow, Attribution: b.Attribution}
 	}
 	it.Provenance = toAPIProvenance(iv.Provenance)
+	if iv.Published != nil {
+		it.PublishedAt = &iv.Published.Time
+	}
 	return it
 }
 

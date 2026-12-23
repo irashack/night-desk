@@ -28,6 +28,8 @@ type storyView struct {
 	Partial bool
 	// Provenance is what the source checks found when the edition was published.
 	Provenance *provenanceView
+	// Published is when a story from a delayed source appeared at its outlet.
+	Published *storyTime
 	// Opened says the text is the page the reader fetched on the story's
 	// first open, not the gathering worker's snapshot.
 	Opened bool
@@ -135,6 +137,14 @@ func (s *Server) story(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.Provenance = checks[item.ID]
+	times, err := s.Store.EditionStoryTimes(r.Context(), scope, date)
+	if err != nil {
+		http.Error(w, "Reader unavailable", 500)
+		return
+	}
+	if at, ok := times[item.ID]; ok {
+		sv.Published = &storyTime{at.In(paperZone(v.Paper.Timezone))}
+	}
 	if len(sv.Paragraphs) == 0 {
 		sv.Paragraphs = nil
 	}

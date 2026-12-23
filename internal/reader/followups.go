@@ -92,6 +92,9 @@ func (s *Server) followUps(ctx context.Context, scope auth.PaperScope, paper con
 			}
 			if anyIn(c.Grouped, st.own) || sameStory(st.title, st.words, titles[i]) {
 				local := c.FetchedAt.In(loc)
+				if c.PublishedAt != nil {
+					local = c.PublishedAt.In(loc)
+				}
 				out[st.item.ID] = append(out[st.item.ID], followUp{Title: c.Title, URL: c.CanonicalURL, Outlet: c.Outlet, Gathered: local.Format("Jan 2"), Date: local.Format("2006-01-02")})
 			}
 		}

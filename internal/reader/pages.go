@@ -36,7 +36,18 @@ type itemView struct {
 	// Provenance is what the source checks found when the edition was
 	// published; nil when no record remains.
 	Provenance *provenanceView
+	// Published is when a story from a delayed source appeared at its outlet;
+	// nil for every other story.
+	Published *storyTime
 }
+
+// storyTime is a publication time in the paper's time zone.
+type storyTime struct{ time.Time }
+
+// Short is the time as an edition shows it, Long as the reading view does.
+func (t storyTime) Short() string   { return t.Format("Jan 2, 3:04 pm") }
+func (t storyTime) Long() string    { return t.Format("January 2 at 3:04 pm") }
+func (t storyTime) Machine() string { return t.Format(time.RFC3339) }
 
 // opinionView is an opinion column shown beside the story it argues about. Lean
 // is the outlet's rating label when the edition's ratings cover it. ID is the
@@ -323,6 +334,10 @@ func (s *Server) editionView(r *http.Request, date string) (view, error) {
 	if err != nil {
 		return v, err
 	}
+	times, err := s.Store.EditionStoryTimes(r.Context(), scope, date)
+	if err != nil {
+		return v, err
+	}
 	for _, cfg := range sections {
 		section := sectionView{Key: cfg.Key, Title: cfg.Title, Page: len(v.Sections) + 2}
 		var opinions []itemView
@@ -344,6 +359,9 @@ func (s *Server) editionView(r *http.Request, date string) (view, error) {
 						section.Attribution = coverage.Ratings.Source.Attribution
 						section.CoverageWindow = coverageWindow(coverage)
 					}
+				}
+				if at, ok := times[it.ID]; ok {
+					iv.Published = &storyTime{at.In(paperZone(v.Paper.Timezone))}
 				}
 				iv.Opinions = attached[it.ID]
 				if pv := checks[it.ID]; pv != nil {

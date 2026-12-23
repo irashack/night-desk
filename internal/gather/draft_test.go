@@ -630,6 +630,9 @@ func TestDraftCandidatesLeadWithNewestPublication(t *testing.T) {
 			future := now.AddDate(0, 0, 3)
 			c.PublishedAt = &future
 		}
+		if i == 19 {
+			c.Origin = candidate.OriginGNewsAPI
+		}
 		all = append(all, c)
 	}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -652,6 +655,10 @@ func TestDraftCandidatesLeadWithNewestPublication(t *testing.T) {
 	}
 	got := []string{}
 	for _, c := range selected {
+		// Only a delayed source's story carries its time to the writer.
+		if want := map[bool]string{true: "2026-12-13T05:00:00Z"}[c.Title == "Story 19"]; c.Published != want {
+			t.Errorf("%s: published %q, want %q", c.Title, c.Published, want)
+		}
 		got = append(got, c.Title)
 	}
 	// Story 3 (no date) sorts at its fetch time, three hours ago; story 4's
