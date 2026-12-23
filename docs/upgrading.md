@@ -33,17 +33,34 @@ a migration. Changes made since the snapshot are absent after rollback.
 
 ## Release notes that need action
 
-### Unreleased GNews API support
+### 0.21: GNews searches (opt-in)
 
-Migration `033_gnews_api` adds a shared request counter and per-search start
-times. Existing papers need no changes. [GNews API](configuration.md#gnews-api)
-stays off until you configure a key file and paper searches. Back up the key
-file separately. Restoring a database can roll the counter back, so wait until
-the next midnight UTC to reenable searches after a restore.
+Nothing changes until you add a key and a search. Back up first: startup applies
+migrations `033_gnews_api` (a shared request counter and each search's last start)
+and `034_story_times` (where a candidate came from, and when an edition's GNews
+stories were published).
 
-Migration `034_story_times` records where a candidate came from and keeps the
-publication times of GNews stories with each edition. Upgrade the gathering
-workers along with the server: an older worker never asks for a search.
+To turn [GNews](configuration.md#gnews-api) on, in this order:
+
+1. Update the server and every gathering worker to 0.21. An older worker keeps
+   working but never asks for a search.
+2. Put the key in a private file and name it in `server.gnews_api.key_file`. Only the
+   server needs the key and HTTPS access to `gnews.io`. Back the file up separately.
+3. List searches under a paper's `gnews_api`, run `nightdesk check`, and restart
+   the server.
+
+Each search makes at most 12 requests a day, and all papers together at most 100.
+
+**Going back to 0.20.** First remove `server.gnews_api` and every paper's
+`gnews_api`: 0.20 does not know these settings and refuses to start with them. Then
+restore the pre-upgrade backup as described above. If you cannot lose what was
+published since, 0.20 also runs on the upgraded database: it was tested reading,
+gathering, publishing, correcting and backing up there, and moving to 0.21 again
+afterwards. While 0.20 runs, GNews stories show no publication date, and stories in
+editions it publishes stay undated after you return to 0.21.
+
+Restoring a backup also restores the request counter. Leave searches off until the
+next midnight UTC, so the same requests are not spent twice.
 
 ### 0.20: several papers for one reader
 
