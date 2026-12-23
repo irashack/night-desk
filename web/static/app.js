@@ -221,7 +221,7 @@
     related.forEach((r) => r.querySelectorAll('button').forEach((b) => { b.disabled = true; }));
     try {
       const res = await post('/feedback', {date: row.dataset.date, item: row.dataset.item, kind: kind === 'save' && wasOn ? 'unsave' : kind});
-      if (res.status === 401) { await clearOffline(); location.assign('/'); return; }
+      if (res.status === 401) { await clearOffline(); location.assign(base + '/'); return; }
       if (res.status !== 204) throw new Error('Feedback not recorded');
       related.forEach((r) => r.querySelectorAll('button').forEach((b) => {
         if (kind !== 'save' && b.dataset.kind !== 'save') b.setAttribute('aria-pressed', String(b.dataset.kind === kind));

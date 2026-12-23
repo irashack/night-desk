@@ -73,15 +73,17 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => { const c = await caches.open(PAPER); return await c.match(req) || fetch(req); })()); return;
   }
   // Offline, a notification click to /push/open names no paper and shows the
-  // saved default one. A paper's own address never shows another paper: it says
-  // so and links to the saved one.
+  // saved default one. A headline's click names its paper, the default one too:
+  // it shows the saved copy only of that paper, and otherwise links to it.
   if (req.mode === 'navigate' && url.pathname === OPEN) {
     event.respondWith(fetch(req).catch(async () => await (await caches.open(PAPER)).match('/') || fetch(req)));
     return;
   }
-  if (req.mode === 'navigate' && /^\/p\/[a-z0-9][a-z0-9-]{0,63}\/$/.test(url.pathname)) {
+  const named = req.mode === 'navigate' && url.pathname.match(/^\/p\/([a-z0-9][a-z0-9-]{0,63})\/$/);
+  if (named) {
     event.respondWith(fetch(req).catch(async () => {
       const saved = await (await caches.open(PAPER)).match('/');
+      if (saved && (await saved.clone().text()).includes(`<meta name="paper" content="${named[1]}">`)) return saved;
       return offlinePage('This paper is not saved offline. Connect and try again.', saved ? '<a href="/">Open the saved paper</a>' : '');
     }));
     return;
