@@ -318,8 +318,10 @@ Only the server needs HTTPS access to `gnews.io` for search.
 
 The operator chooses the searches. GNews receives the query and the supported
 language from the paper's `locale` (default English). An unsupported language
-leaves the search unrestricted. Use 1–200 characters, single spaces, balanced
-parentheses and double quotes around words with punctuation. See
+leaves the search unrestricted. Use 1–200 characters. Separate words, quoted
+phrases, operators and parenthesized groups with single spaces. Use double
+quotes around words containing punctuation or combining marks such as vowel
+signs. Put `AND` and `OR` between terms and `NOT` before a term. See
 [query syntax](https://gnews.io/docs/query-syntax). An explicit `section`
 targets that declared key. Omit it to use sections that inherit paper sources.
 Searches pause if an edit removes their target or leaves no inheriting section
@@ -334,6 +336,8 @@ shorten that interval.
 
 SQLite counts attempts, including timeouts, before sending them. The server
 spaces requests at least one second apart and pauses for a minute on HTTP 429.
+Only the request that receives a 429 reports `rate_limited`. Requests during
+the pause or normal spacing return `not_due` with the next eligible time.
 After 100 requests or a provider quota refusal, the worker endpoint reports
 `quota_used` with the next reset at midnight UTC. Restarting the server or
 changing the key preserves the count. Other installations cannot share this

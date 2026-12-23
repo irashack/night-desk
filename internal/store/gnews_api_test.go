@@ -65,7 +65,7 @@ func TestGNewsBudgetAcrossPapersAndRestart(t *testing.T) {
 	// Simulate a crash after committing and before recording a response.
 	reserve(papers[0], "same", start, gnewsapi.OK)
 	reopen()
-	reserve(papers[1], "same", start.Add(time.Second), gnewsapi.RateLimited)
+	reserve(papers[1], "same", start.Add(time.Second), gnewsapi.NotDue)
 	next := start.Add(gnewsapi.Timeout + time.Second)
 	reserve(papers[0], "same", next, gnewsapi.NotDue)
 	reserve(papers[1], "same", next, gnewsapi.OK)
@@ -133,7 +133,7 @@ func TestGNewsConcurrentReservationsAndProviderLimits(t *testing.T) {
 	for range papers {
 		counts[<-results]++
 	}
-	if counts[gnewsapi.OK] != 1 || counts[gnewsapi.RateLimited] != 1 {
+	if counts[gnewsapi.OK] != 1 || counts[gnewsapi.NotDue] != 1 {
 		t.Fatal(counts)
 	}
 	until, err := s.FinishGNews(ctx, start, start.Add(2*time.Second), gnewsapi.RateLimited)
@@ -147,7 +147,7 @@ func TestGNewsConcurrentReservationsAndProviderLimits(t *testing.T) {
 			t.Fatal(got, err)
 		}
 	}
-	check(until.Add(-1), gnewsapi.RateLimited, until)
+	check(until.Add(-1), gnewsapi.NotDue, until)
 	check(until, gnewsapi.OK, time.Time{})
 	if _, err := s.FinishGNews(ctx, until, until, gnewsapi.QuotaUsed); err != nil {
 		t.Fatal(err)

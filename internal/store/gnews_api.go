@@ -62,7 +62,8 @@ func (s *Store) ReserveGNews(ctx context.Context, scope auth.PaperScope, ids []s
 		return gnewsapi.Result{Status: gnewsapi.NotDue, RetryAt: due}, nil
 	}
 	if start.UnixNano() < blocked {
-		return gnewsapi.Result{Status: gnewsapi.RateLimited, RetryAt: time.Unix(0, blocked).UTC()}, nil
+		// Only the request that received a provider 429 reports rate_limited.
+		return gnewsapi.Result{Status: gnewsapi.NotDue, RetryAt: time.Unix(0, blocked).UTC()}, nil
 	}
 	// Leave room for the whole attempt plus the spacing between requests,
 	// even if the server goes down before it can record completion.

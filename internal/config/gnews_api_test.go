@@ -8,6 +8,29 @@ import (
 	"testing"
 )
 
+func TestGNewsQuerySyntax(t *testing.T) {
+	for _, q := range []string{
+		"AND chess", "OR chess", "chess OR", "chess AND AND go", "NOT", "chess NOT",
+		"chess NOT OR go", "chess AND (OR go)", "(chess AND) go", "((NOT))", "(a)(b)",
+		`"a"b`, `foo"bar"`, "(foo)bar", "foo(bar)", `"a""b"`, `"a"(b)`, `(a)"b"`,
+		`NOT"chess"`, "chess AND (go OR)", "chess (NOT go", "chess AND ( go )",
+	} {
+		if validGNewsQuery(q) {
+			t.Errorf("accepted invalid query %q", q)
+		}
+	}
+	for _, q := range []string{
+		"chess", "chess go", "chess AND NOT go", "chess NOT go", "NOT chess", "chess and or",
+		`"AND" OR "NOT"`, `("St. Louis" OR "New York") AND trains`, `"किताब"`,
+		`(AI AND ("data center" OR "data centers")) AND NOT crypto AND NOT "social media"`,
+		`((a) OR b) (c OR ("d!" AND e))`, strings.Repeat("é", 200),
+	} {
+		if !validGNewsQuery(q) {
+			t.Errorf("rejected valid query %q", q)
+		}
+	}
+}
+
 func TestGNewsConfig(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")

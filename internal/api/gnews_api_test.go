@@ -86,6 +86,8 @@ papers:
 				t.Fatal("wrong search for other")
 			}
 		case 3:
+			code = http.StatusTooManyRequests
+		case 4:
 			code, body = 403, `{"errors":["quota used up for `+t.Name()+`"]}`
 		default:
 			t.Fatal("unexpected search")
@@ -152,19 +154,29 @@ papers:
 		t.Fatal(got)
 	}
 	post(a.key, gnewsapi.NotDue)
-	post(other, gnewsapi.RateLimited)
+	if got := post(other, gnewsapi.NotDue); got.RetryAt != now.Add(time.Second) {
+		t.Fatal(got)
+	}
 	now = now.Add(time.Second)
 	got = post(other, gnewsapi.OK)
 	if got.Search != gnewsapi.ID("other", "", "opera", "de") || got.Section != "" || len(got.Articles) != 0 {
 		t.Fatal(got)
 	}
 	now = now.Add(2 * time.Hour)
+	if got := post(a.key, gnewsapi.RateLimited); got.RetryAt != now.Add(time.Minute) {
+		t.Fatal(got)
+	}
+	if got := post(other, gnewsapi.NotDue); got.RetryAt != now.Add(time.Minute) {
+		t.Fatal(got)
+	}
+	now = now.Add(time.Minute)
+	post(other, gnewsapi.QuotaUsed)
 	for _, key := range []string{a.key, other} {
 		if got := post(key, gnewsapi.QuotaUsed); got.RetryAt != time.Date(2026, 10, 3, 0, 0, 0, 0, time.UTC) {
 			t.Fatal(got)
 		}
 	}
-	if calls != 3 {
+	if calls != 4 {
 		t.Fatal(calls)
 	}
 }

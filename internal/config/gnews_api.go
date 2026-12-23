@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -94,49 +95,56 @@ func (p Paper) checkGNews(add func(string, string), path string) {
 			add(field+".section", "must name a declared section")
 		}
 		if !validGNewsQuery(q.Query) {
-			add(field+".query", "use 1–200 characters, single spaces, balanced parentheses and double quotes around punctuation")
+			add(field+".query", "use 1–200 characters, single spaces between terms, complete operators and balanced parentheses. Quote words containing punctuation or combining marks")
 		}
 	}
 }
 
-// Check the provider's lexical rules without rewriting the query or trying
-// to evaluate its Boolean operators.
+// A word or an exact phrase, with no empty or padded words inside quotes.
+var gnewsTerm = regexp.MustCompile(`^(?:[\pL\p{Nd}]+|"[^" ]+(?: [^" ]+)*")`)
+
+// Check the structure of a search without evaluating operator precedence.
+// A space between terms is an implicit AND. NOT can prefix a term.
 func validGNewsQuery(q string) bool {
-	if q == "" || utf8.RuneCountInString(q) > 200 || strings.TrimSpace(q) != q {
+	if q == "" || utf8.RuneCountInString(q) > 200 || strings.ContainsFunc(q, unicode.IsControl) {
 		return false
 	}
 	depth := 0
-	quoted := false
-	var prev rune
-	for _, r := range q {
-		if unicode.IsControl(r) || (r == ' ' && prev == ' ') {
-			return false
-		}
-		switch {
-		case r == '"':
-			if quoted && (prev == '"' || prev == ' ') {
-				return false
-			}
-			quoted = !quoted
-		case quoted:
-			if prev == '"' && r == ' ' {
-				return false
-			}
-		case r == '(':
+	needTerm := true
+	for {
+		for strings.HasPrefix(q, "(") {
 			depth++
-		case r == ')':
+			needTerm = true
+			q = q[1:]
+		}
+		token := gnewsTerm.FindString(q)
+		switch token {
+		case "":
+			return false
+		case "AND", "OR":
+			if needTerm {
+				return false
+			}
+			needTerm = true
+		case "NOT":
+			needTerm = true
+		default:
+			needTerm = false
+		}
+		q = q[len(token):]
+		for strings.HasPrefix(q, ")") {
+			if needTerm || depth == 0 {
+				return false
+			}
 			depth--
-			if depth < 0 || prev == '(' || prev == ' ' {
-				return false
-			}
-		case r == ' ':
-			if prev == '(' {
-				return false
-			}
-		case !unicode.IsLetter(r) && !unicode.IsDigit(r):
+			q = q[1:]
+		}
+		if q == "" {
+			return !needTerm && depth == 0
+		}
+		if q[0] != ' ' {
 			return false
 		}
-		prev = r
+		q = q[1:]
 	}
-	return depth == 0 && !quoted
 }
