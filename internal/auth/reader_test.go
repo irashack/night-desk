@@ -42,6 +42,10 @@ func TestReaderSubjectFile(t *testing.T) {
 			Readers:  []config.Reader{{Issuer: "https://id.example", SubjectFile: path}},
 		}},
 	}
+	other := c.Papers[0]
+	other.ID = "weekly"
+	other.Readers = []config.Reader{{Issuer: "https://id.example", Subject: "reader-one"}}
+	c.Papers = append(c.Papers, other)
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +57,7 @@ func TestReaderSubjectFile(t *testing.T) {
 	token := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("a", 32)))
 	lookup := readerLookup{Session{Hash: sha256.Sum256([]byte(token)), Issuer: "https://id.example", Subject: "reader-one", Expires: now.Add(time.Hour)}}
 	scope, err := AuthenticateReader(context.Background(), lookup, c, token, now, time.Hour)
-	if err != nil || scope.PaperScope().PaperID() != "daily" {
+	if err != nil || papers(scope) != "daily*,weekly*" {
 		t.Fatal("file-backed identity not mapped", err)
 	}
 	lookup.session.Subject = "other-reader"

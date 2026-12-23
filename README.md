@@ -19,7 +19,7 @@ to your agent through the API, so it can take them into account.
 
 An AI agent can write the paper, review drafts Night Desk writes, or stay out of
 it entirely. Every role uses the same documented protocol, and several readers can
-share one server, each seeing only their own paper. Without an agent, Night Desk
+share one server, each seeing only their own papers. Without an agent, Night Desk
 writes the paper itself with a model you choose (a local one through Ollama, any
 OpenAI-compatible API, or Claude).
 

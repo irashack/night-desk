@@ -146,10 +146,11 @@ server:
   administrator cannot be removed or demoted.
 - **What each account reads.** A paper whose `readers` list is empty is read by
   every account. To keep a paper to some accounts, name them:
-  `readers: [{subject: alice}]` (omit `issuer` in this mode). An account's own paper,
-  the one at `/` whose sections it may edit, is the first paper that names it. For
-  an administrator with no named paper, it is the first open paper; other accounts
-  read open papers without editing them. Local accounts have no groups.
+  `readers: [{subject: alice}]` (omit `issuer` in this mode). An account can edit
+  every paper that names it. The first appears at `/`. If no paper names a local
+  administrator, they can edit the first open paper. Other accounts can read
+  open papers without editing them. See
+  [Several papers for one reader](#several-papers-for-one-reader). Local accounts have no groups.
 - **Passkeys.** With `passkeys: true`, each reader may add passkeys under
   **Account** (which asks for their password again) and use **Sign in with a
   passkey**. Browsers allow passkeys only on
@@ -282,6 +283,36 @@ snapshot, and duplicate detection uses the resolved issuer/subject pair. File
 contents and reader configuration are never served by the agent API. After rotating
 only a subject file, send SIGHUP to reload it (the periodic watch tracks YAML mtime).
 
+### Several papers for one reader
+
+To give a reader a second paper, declare it like the first and name the same reader
+in both `readers` lists. Each paper has its own schedule, sources, agent key and
+worker. Plan for the extra gathering and any model use you enable.
+
+```yaml
+papers:
+- id: daily
+  # ...
+  readers: [{issuer: https://id.example, subject: reader-one}]
+- id: chess
+  # ...
+  readers: [{issuer: https://id.example, subject: reader-one}]
+```
+
+- **Ownership.** A reader owns each paper that names their identity (issuer and
+  subject, including a subject loaded from `subject_file`). All owners can edit
+  the same sections and change the paper's audio setting when offered. In OIDC
+  and proxy modes, use a `group` to grant read-only access.
+- **Default paper.** The switcher lists owned papers first, then other readable
+  papers, in configuration order within each set. The first appears at `/` and
+  the others at `/p/{paper}/`. Reordering `papers` can change the default. The
+  browser saves only the default paper for offline reading.
+- **Personal choices.** Each reader has their own votes and Saved list for each
+  paper. Turn notifications on separately for each paper on each device.
+- Readers cannot create papers themselves.
+- Without sign-in (`auth.mode: none`) the one reader reads every paper and edits only
+  the first.
+
 ### Group readers
 
 A `group` reader admits every identity from that issuer whose ID token lists the
@@ -295,16 +326,17 @@ In `proxy` mode the groups come from `groups_header` instead, on every request, 
 a group reader omits `issuer`. The rules below are the same, except that membership
 is re-read whenever the header changes rather than only at sign-in.
 
-- A session reads its subject paper first (the first paper naming its subject,
-  served at `/`), then every paper one of its groups reads, in configuration
-  order. A reader with only group papers gets the first one at `/`. The others
+- A session reads the papers that name its subject first (the first of them
+  served at `/`), then every paper one of its groups reads, each in configuration
+  order. A paper that names the subject stays the reader's own even if a group reads
+  it too. A reader with only group papers gets the first one at `/`. The others
   are at `/p/{paper}/` (with `/p/{paper}/e/{date}`, `/archive`, `/search`), and the
   menu bar shows a switcher between them.
 - Group readers read, search, give feedback and turn on notifications. Editing
-  sections (`/sections`) stays with the subject reader of their own paper.
+  sections and the audio switch stay with the paper's subject readers.
 - Membership is as of sign-in. It counts for `server.group_session_lifetime`
   (default `24h`) from sign-in, whatever `session_lifetime` is. After that, a
-  subject reader keeps their own paper, and the switcher's group papers ask them to
+  subject reader keeps their own papers, and the switcher's group papers ask them to
   sign in again; a reader with no paper of their own is asked to sign in again at
   once. Signing in reads the groups afresh, so someone removed from the group in
   the provider loses the paper within that time. Removing the `group` reader from
@@ -435,15 +467,13 @@ papers:
     speeds: {ceremony: 0.92}           # named speeds a script line may use
 ```
 
-**The reader's choice.** With `server.audio` set, the paper's own reader (the
-one who may edit Sections) chooses. A paper that is not on yet offers it once on
-the front page of its newest edition ("Listen to your paper", with Add audio and
-No thanks), and the Menu has an Audio edition switch from then on. Both are plain
-forms (`POST /audio`) that work without JavaScript. The reader's choice wins over
-`papers[].audio`, which stays the default for a reader who never chose; the
-paper's agent sees the result as `audio` in its paper. Group papers' readers are
-never asked. `offer: false` removes the offer and the switch and makes
-`papers[].audio` decide again.
+**The reader's choice.** With `server.audio` set, anyone who can edit a paper's
+sections can turn audio on or off for the whole paper. If audio is off and no
+owner has chosen yet, the newest edition offers Add audio and No thanks. The
+Menu also has an Audio edition switch. Both forms work without JavaScript and
+post to `/audio` for the default paper or `/p/{paper}/audio` for another paper.
+The latest choice overrides `papers[].audio` and appears as `audio` in the agent's
+paper. Setting `offer: false` hides both controls and restores the configured value.
 
 [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) is the free choice: it
 runs on a CPU (a five-minute update renders in two to five minutes on a few
@@ -654,14 +684,16 @@ edition whose record is older than the paper's `retention_days` shows none. The 
 fetch a page, and a note means the check could not find something, not that it
 is wrong.
 
-Without JavaScript the complete edition remains
-readable as a list. Sections (`/sections`) lets a paper's readers add, rename,
-reorder and remove its sections and edit their one-line briefs, each change saved as
-an editorial revision like an agent's `PATCH /api/v1/paper`; new sections find their
-own sources on the next run. If the sections changed after the page was opened (by
-the paper's agent or another reader), a change is refused with a note and the page
-shows the sections as they now stand, rather than overwriting the other edit. Install through your browser's normal PWA controls. The latest
-edition and its images are saved for offline reading. A front page left open
+Without JavaScript the complete edition remains readable as a list. Owners can
+use Sections (`/sections` or `/p/{paper}/sections`) to add, rename, reorder and
+remove sections and edit their one-line briefs. Each change creates an
+editorial revision like an agent's `PATCH /api/v1/paper`. New sections find
+their own sources on the next run. If another owner or agent has edited the
+paper since the page opened, the server refuses the change and shows the
+current sections.
+
+Install through your browser's normal PWA controls. The browser saves the
+default paper's latest edition and its images for offline reading. A front page left open
 or resumed from the background checks for a newer edition when it returns to
 view and reloads to it; when the server cannot be reached it says it is showing
 the saved copy and names its date. "Notify me when the paper lands" in the Menu

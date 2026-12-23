@@ -33,8 +33,16 @@ a migration. Changes made since the snapshot are absent after rollback.
 
 ## Release notes that need action
 
-### 0.20: pages are tied to their paper
+### 0.20: several papers for one reader
 
+- **Check your `readers` lists before upgrading.** A reader named by `subject` or
+  `subject_file` on several papers used to own only the first. Now they can read
+  and edit all of them, including any they previously read through a group.
+  Remove unintended grants. For read-only access in OIDC and proxy modes, use a
+  `group` alone. In local mode, keep the intended readers explicitly listed on
+  private papers. **An empty list gives every local account access.**
+  With one paper per reader, access is unchanged. No migration is needed.
+  Saved stories, notifications and audio choices stay with their paper.
 - A page's forms and buttons now name the paper they were shown for. If you reorder
   `papers` so that `/` becomes another paper, a page still open from before the
   reorder is refused (nothing is saved) instead of changing the new default paper.

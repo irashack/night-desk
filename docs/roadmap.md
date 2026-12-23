@@ -17,11 +17,14 @@ and stored data keep the [upgrade promise](upgrading.md).
 
 In this order (maintainer, 2026-12-14):
 
-1. A reader with several papers of their own (group papers already give a reader
-   several shared papers, with a switcher).
-2. More looks, each a stylesheet over shared tokens.
-3. NewsAPI and GNews as optional sources. Both need keys and may have paid
-   tiers; using a paid tier waits for the maintainer.
+1. More looks, each a stylesheet over shared tokens.
+2. GNews as an optional source, off by default, with the operator's own key. Its
+   free plan is for non-commercial papers and runs 12 hours late
+   ([#112](https://github.com/irashack/night-desk/issues/112)).
+
+A reader with several papers of their own has shipped: the operator names the same
+reader on each paper, and the reader edits each one
+([#111](https://github.com/irashack/night-desk/issues/111)).
 
 Fetch on first open (decided by the maintainer on 2026-12-14) has shipped: the
 server fetches a story's page once, through the guarded client, and keeps it
@@ -32,9 +35,15 @@ with the paper's snapshots. The reader's place stays per device (decided
 
 - The default deadline policy stays `hold` (maintainer, 2026-12-14).
   `publish-unreviewed` remains an opt-in per paper.
+- NewsAPI is not planned: its free plan forbids production use, and the paid plans
+  cost too much for a personal paper (terms read 2026-12-23,
+  [#112](https://github.com/irashack/night-desk/issues/112)).
 
 ## Later
 
+- Creating a paper from the reader. Today the operator declares each paper. A paper
+  costs gathering and model use, so this needs a limit the operator sets.
+- Offline copies of more than the default paper in the browser.
 - The section editor's history: the paper already keeps 50 numbered editorial
   revisions with restore, and sections have `required`, `find_sources` and `lean`
   flags, but `/sections` shows neither; an undo or recent-changes panel and the

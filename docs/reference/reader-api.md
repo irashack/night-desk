@@ -61,17 +61,20 @@ and with everything else that ends a reader's sessions: a password change or res
 an administrator removing the account or ending its sessions, or a change of
 `server.auth.mode`.
 
-Like a browser session, a token does not end when the identity provider or proxy
-disables the account: remove the reader from the paper's `readers` (or the account,
-in `local` mode) to end it at once.
+Disabling an account at the identity provider or proxy leaves its token active.
+Night Desk checks access on each request. Removing a reader's last grant to a
+paper ends access to that paper while preserving access to their other papers.
+In `local` mode, removing the account ends access to all papers.
 
 The API reads only the `Authorization` header, never the browser's cookie, so it
 needs no CSRF token.
 
 **Group papers.** A token carries the group membership of the browser sign-in
 that granted it, for as long as that sign-in's membership counts
-(`server.group_session_lifetime`, default 24 hours, as for the browser). After that `/me` lists the
-paper under `sign_in_again`, and reading it answers `403 sign_in_again`. Running
+(`server.group_session_lifetime`, default 24 hours, as for the browser).
+Papers the reader owns remain available even if a group also grants access.
+For papers read only through a group, once membership expires `/me` lists them
+under `sign_in_again` and reading one answers `403 sign_in_again`. Running
 the sign-in again restores it if the reader is still a member. A reader who reads
 only group papers has nothing left to read by then, so their token answers `401`
 like an ended one, and the app signs in again.
@@ -132,8 +135,10 @@ running late or held for review), `invalid_request` (400) and
 
 - `name` is the local username or the proxy's user. It is empty for OIDC, where
   the subject is opaque, and in `none` mode.
-- `papers` lists the reader's own paper first (`default`, the paper at `/` in the
-  browser), then group papers. `latest` is `null` until the first edition.
+- `papers` lists the reader's own papers first, then the others they read, each in
+  the server's order. When the list is nonempty, only its first entry has
+  `default: true`. That paper appears at `/` in the browser. Use `default` only to
+  choose what to open first. `latest` is `null` until the first edition.
   Widgets can use `latest.lead` without fetching the edition.
 
 ### `GET /papers/{paper}/editions`

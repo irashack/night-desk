@@ -193,7 +193,7 @@ type apiLatest struct {
 type apiPaper struct {
 	ID       string `json:"id"`
 	Masthead string `json:"masthead"`
-	// Default is the reader's own paper, the one at / in the browser.
+	// Default marks the first readable paper, the one at / in the browser.
 	Default  bool       `json:"default"`
 	Timezone string     `json:"timezone"`
 	Latest   *apiLatest `json:"latest"`

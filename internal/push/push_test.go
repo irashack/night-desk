@@ -285,6 +285,36 @@ func TestDeliveryOnPublication(t *testing.T) {
 	}
 }
 
+func TestDeliveryToSecondOwnedPaper(t *testing.T) {
+	svc := service(t)
+	d := setup(t, svc.Client())
+	other := &d.cfg.Papers[1]
+	other.Readers = append(other.Readers, d.cfg.Papers[0].Readers[0])
+	one := d.signIn(t, "one", "a")
+	d.subscribeTo(t, one, "daily", svc.URL+"/first")
+	d.subscribeTo(t, one, "other", svc.URL+"/second")
+	d.subscribe(t, "three", svc.URL+"/co-owner")
+	d.publish(t, "other", "2026-11-03")
+	d.tick(t)
+	if got := svc.paths(); !same(got, "/second", "/co-owner") {
+		t.Fatalf("second paper delivered to %v", got)
+	}
+
+	// Remove access after enqueue, before delivery. Both the other owner
+	// and the removed reader's subscription to the first paper still work.
+	d.publish(t, "other", "2026-11-04")
+	other.Readers = other.Readers[:1]
+	d.tick(t)
+	if got := svc.paths(); !same(got, "/co-owner") {
+		t.Fatalf("queued edition after access changed delivered to %v", got)
+	}
+	d.publish(t, "daily", "2026-11-04")
+	d.tick(t)
+	if got := svc.paths(); !same(got, "/first") {
+		t.Fatalf("first paper delivered to %v", got)
+	}
+}
+
 func TestGoneSubscriptionsAreDeleted(t *testing.T) {
 	svc := service(t)
 	svc.status = func(path string) int {

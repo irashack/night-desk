@@ -186,14 +186,19 @@ server-side and revocable; signing out ends the session, clears the offline copy
 and removes that session's push subscriptions. A paper may also admit a provider
 group: the ID token's `groups` claim is kept with the session and counts for
 `group_session_lifetime` (default 24 hours) from sign-in, so a session reads its own
-paper plus each group paper, each under its own URL; only subject readers edit
-sections.
+papers plus each group paper, each under its own URL. A reader owns every paper
+that names their issuer and subject. Only owners can edit sections and change the
+paper's audio setting. The [local and no-sign-in rules](configuration.md#reader-sign-in)
+also allow editing the first open paper in specific cases. The first readable
+paper is the default at `/`.
 
-**Tenant isolation is in the data layer.** Reader queries take the paper from the
-session, never from the request body; a `/p/{paper}` URL only chooses among the
-papers the session already reads. The administrator role has no reader
-access, and the operator page uses its own hashed key and shows counts, never
-reader identities or edition text.
+**Tenant isolation is in the data layer.** A `/p/{paper}` URL selects among the
+papers the session already reads. The server passes that selection to the store.
+Browser forms also identify the paper shown when the page opened. If a change in
+configuration makes the URL select another paper, the server refuses the write,
+even when the two papers have identical section keys, dates and item IDs.
+The operator page uses its own hashed key and shows counts, never reader
+identities or edition text.
 
 **Pages and process.** A strict Content-Security-Policy (`default-src 'self'`, no
 inline script), CSRF tokens on every form and feedback call in addition to
@@ -503,6 +508,4 @@ under 50 ms; container image about 45 MB; memory under 50 MB.
 
 ## Designed for, not built
 
-A reader with several papers of their own (the data model is many-to-many; group
-papers already give a reader several shared ones) and more looks (each
-a stylesheet over shared tokens). Planned work is in the [roadmap](roadmap.md).
+More looks (each a stylesheet over shared tokens). Planned work is in the [roadmap](roadmap.md).
