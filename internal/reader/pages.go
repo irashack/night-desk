@@ -1,6 +1,7 @@
 package reader
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/irashack/night-desk/internal/almanac"
+	"github.com/irashack/night-desk/internal/auth"
 	"github.com/irashack/night-desk/internal/config"
 	"github.com/irashack/night-desk/internal/edition"
 	"github.com/irashack/night-desk/internal/lean"
@@ -36,6 +38,30 @@ type itemView struct {
 	// Provenance is what the source checks found when the edition was
 	// published; nil when no record remains.
 	Provenance *provenanceView
+	// Published is when a story from a delayed source appeared at its outlet;
+	// nil for every other story.
+	Published *storyTime
+}
+
+// storyTime is a publication time in the paper's time zone.
+type storyTime struct{ time.Time }
+
+// Short is the time as an edition shows it, Long as the reading view does.
+func (t storyTime) Short() string   { return t.Format("Jan 2, 3:04 pm") }
+func (t storyTime) Long() string    { return t.Format("January 2 at 3:04 pm") }
+func (t storyTime) Machine() string { return t.Format(time.RFC3339) }
+
+// storyTimes are an edition's delayed stories' publication times by item ID.
+func (s *Server) storyTimes(ctx context.Context, scope auth.PaperScope, date, zone string) (map[string]*storyTime, error) {
+	times, err := s.Store.EditionStoryTimes(ctx, scope, date)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]*storyTime, len(times))
+	for id, at := range times {
+		out[id] = &storyTime{at.In(paperZone(zone))}
+	}
+	return out, nil
 }
 
 // opinionView is an opinion column shown beside the story it argues about. Lean
@@ -43,6 +69,7 @@ type itemView struct {
 // column's item ID, which archive search links to as #item-{ID}.
 type opinionView struct {
 	ID, Title, URL, Source, Stance, Lean string
+	Published                            *storyTime
 }
 
 var leanLabels = map[lean.Lean]string{lean.Left: "Left", lean.LeanLeft: "Lean left", lean.Center: "Center", lean.LeanRight: "Lean right", lean.Right: "Right"}
@@ -287,13 +314,17 @@ func (s *Server) editionView(r *http.Request, date string) (view, error) {
 			kinds[it.ID] = it.Kind
 		}
 	}
+	published, err := s.storyTimes(r.Context(), scope, date, v.Paper.Timezone)
+	if err != nil {
+		return v, err
+	}
 	attached := map[string][]opinionView{}
 	for _, sec := range ed.Sections {
 		for _, it := range sec.Items {
 			if it.Kind != "opinion" || it.About == nil || kinds[*it.About] == "" || kinds[*it.About] == "opinion" {
 				continue
 			}
-			o := opinionView{ID: it.ID, Title: it.Title, URL: it.URL, Source: it.Source}
+			o := opinionView{ID: it.ID, Title: it.Title, URL: it.URL, Source: it.Source, Published: published[it.ID]}
 			if it.Stance != nil {
 				o.Stance = *it.Stance
 			}
@@ -345,6 +376,7 @@ func (s *Server) editionView(r *http.Request, date string) (view, error) {
 						section.CoverageWindow = coverageWindow(coverage)
 					}
 				}
+				iv.Published = published[it.ID]
 				iv.Opinions = attached[it.ID]
 				if pv := checks[it.ID]; pv != nil {
 					iv.Provenance = pv

@@ -94,6 +94,12 @@
                           "id": {
                             "type": "integer"
                           },
+                          "origin": {
+                            "enum": [
+                              "gnews_api"
+                            ],
+                            "type": "string"
+                          },
                           "outlet": {
                             "type": "string"
                           },
@@ -113,6 +119,9 @@
                           },
                           "section": {
                             "type": "string"
+                          },
+                          "section_fixed": {
+                            "type": "boolean"
                           },
                           "state": {
                             "type": "string"
@@ -471,6 +480,12 @@
                         "id": {
                           "type": "integer"
                         },
+                        "origin": {
+                          "enum": [
+                            "gnews_api"
+                          ],
+                          "type": "string"
+                        },
                         "outlet": {
                           "type": "string"
                         },
@@ -490,6 +505,9 @@
                         },
                         "section": {
                           "type": "string"
+                        },
+                        "section_fixed": {
+                          "type": "boolean"
                         },
                         "state": {
                           "type": "string"

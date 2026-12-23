@@ -327,6 +327,12 @@ targets that declared key. Omit it to use sections that inherit paper sources.
 Searches pause if an edit removes their target or leaves no inheriting section
 for an untargeted search.
 
+The worker asks after it has read the paper's feeds, so a story found in both
+keeps the feed's copy. A GNews story carries its publication time to the writer
+and shows it in the reader. When a search cannot run because the requests are
+used up, the key is refused or GNews is unavailable, the worker logs one line and
+the paper's other sources carry on.
+
 The [limits](https://gnews.io/docs/error-handling) apply across all papers.
 Each worker request can start one search, the least recently started one due
 for that paper. With N configured searches across the installation, each waits
@@ -696,7 +702,9 @@ desktop-width window the bar runs across the top beside Today and Archive, and t
 paper widens: the front page sets the lead beside the section index and sections
 set their stories in columns. A past edition's news lists up to three later articles
 on the same story under "Since published", from candidates the gathering worker
-stored after that date; without a worker there are none. Each story has "Read
+stored after that date; without a worker there are none. A story found through GNews
+shows when its outlet published it, and one published before the edition is never
+listed as later coverage. Each story has "Read
 here" beside its outlet link ("Fetch and read" while the paper holds no text for
 it yet): it opens the reading view (`/read/<date>/<item>`),
 the story's text set in the paper's type with a sticky "Back to the paper" bar

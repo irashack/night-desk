@@ -41,6 +41,10 @@ stays off until you configure a key file and paper searches. Back up the key
 file separately. Restoring a database can roll the counter back, so wait until
 the next midnight UTC to reenable searches after a restore.
 
+Migration `034_story_times` records where a candidate came from and keeps the
+publication times of GNews stories with each edition. Upgrade the gathering
+workers along with the server: an older worker never asks for a search.
+
 ### 0.20: several papers for one reader
 
 - **Check your `readers` lists before upgrading.** A reader named by `subject` or

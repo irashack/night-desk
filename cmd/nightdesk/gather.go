@@ -104,6 +104,9 @@ func gatherCommand(args []string, out, errOut io.Writer) int {
 			fmt.Fprintln(errOut, err)
 		}
 		fmt.Fprintf(out, "gathered %d candidates (%d unavailable, %d feed failures)\n", result.Candidates, result.Unavailable, result.FeedFailures)
+		if notice := result.GNews.Notice(); notice != "" {
+			fmt.Fprintln(out, notice)
+		}
 		if result.Deferred > 0 {
 			fmt.Fprintf(out, "drafting opened: %d items left for the next pass\n", result.Deferred)
 		}

@@ -36,7 +36,7 @@ func (s *Store) CandidatePage(ctx context.Context, scope auth.PaperScope, sectio
 	if !before.IsZero() {
 		cursor = before.UTC().Format(candidateTime)
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id,c.section,c.canonical_url,c.aliases,c.outlet,c.title,c.published_at,c.fetched_at,c.byline,c.text,c.state,g.group_id,c.repeat
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id,c.section,c.canonical_url,c.aliases,c.outlet,c.title,c.published_at,c.fetched_at,c.byline,c.text,c.state,g.group_id,c.repeat,c.origin,c.section_fixed
  FROM candidates c LEFT JOIN candidate_groups g ON g.paper_id=c.paper_id AND g.candidate_id=c.id
  WHERE c.paper_id=? AND (?='' OR c.section=?) AND (?='' OR c.fetched_at>=?)
  AND (?='' OR c.fetched_at<? OR (c.fetched_at=? AND c.id<?)) ORDER BY c.fetched_at DESC,c.id DESC LIMIT ?`, paper, section, section, cutoff, cutoff, cursor, cursor, cursor, beforeID, limit)
@@ -49,7 +49,7 @@ func (s *Store) CandidatePage(ctx context.Context, scope auth.PaperScope, sectio
 		var c candidate.Candidate
 		var aliases, byline, fetched string
 		var published sql.NullString
-		if err = rows.Scan(&c.ID, &c.Section, &c.CanonicalURL, &aliases, &c.Outlet, &c.Title, &published, &fetched, &byline, &c.Text, &c.State, &c.WireGroup, &c.Repeat); err != nil {
+		if err = rows.Scan(&c.ID, &c.Section, &c.CanonicalURL, &aliases, &c.Outlet, &c.Title, &published, &fetched, &byline, &c.Text, &c.State, &c.WireGroup, &c.Repeat, &c.Origin, &c.SectionFixed); err != nil {
 			return nil, err
 		}
 		if err = json.Unmarshal([]byte(aliases), &c.Aliases); err != nil {

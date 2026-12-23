@@ -207,8 +207,9 @@ running late or held for review), `invalid_request` (400) and
 | `readable` | The paper holds the story's text: the story endpoint returns paragraphs. |
 | `fetchable` | The paper holds no text yet, but the server fetches the page when the story is opened with `fetch=1`. Absent when false. |
 | `feedback` | `{"vote": "up" \| "down" (absent for none), "saved": bool}`, this reader's. |
-| `opinions` | Opinion columns about this story: `title`, `url`, `source`, `stance`, `lean`. |
+| `opinions` | Opinion columns about this story: `title`, `url`, `source`, `stance`, `lean`, `published_at` (as below). |
 | `later` | Later coverage gathered after an archived edition: `title`, `url`, `outlet`, `gathered`. |
+| `published_at` | When the outlet published a story found through GNews, which arrives hours late (RFC 3339). Absent for every other story. |
 | `coverage` | The coverage-by-lean bar: `left`, `center`, `right`, `unrated`, `opinion`, `blindspot`, `window`, `attribution`. |
 | `provenance` | The source checks: `status` (`checked`, `notes`, or `unchecked` when no cited page was stored to compare with), `summary`, `notes`, `checked`, `compared`, `cited`. |
 
