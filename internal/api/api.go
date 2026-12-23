@@ -17,6 +17,7 @@ import (
 	"github.com/irashack/night-desk/internal/config"
 	"github.com/irashack/night-desk/internal/edition"
 	"github.com/irashack/night-desk/internal/editorial"
+	"github.com/irashack/night-desk/internal/gnewsapi"
 	"github.com/irashack/night-desk/internal/images"
 	"github.com/irashack/night-desk/internal/store"
 )
@@ -25,6 +26,7 @@ type ImageFetcher interface {
 	Fetch(context.Context, string) (images.Result, error)
 }
 type Server struct {
+	GNews  gnewsapi.Client
 	Store  *store.Store
 	Config func() *config.Config
 	Images ImageFetcher
@@ -36,7 +38,7 @@ type Server struct {
 	AudioWake chan struct{}
 	// AudioDir holds rendered audio files, so status can tell a missing one.
 	AudioDir string
-	// Now, when set, replaces the clock for draft run claims (tests).
+	// Now, when set, replaces the clock for draft run claims and searches (tests).
 	Now func() time.Time
 }
 
@@ -189,6 +191,7 @@ func (s *Server) paper(w http.ResponseWriter, r *http.Request) {
 }
 
 type paperView struct {
+	GNewsAPI       bool            `json:"gnews_api,omitempty"`
 	AgentRole      string          `json:"agent_role"`
 	DeadlinePolicy string          `json:"deadline_policy"`
 	DraftLead      string          `json:"draft_lead"`
@@ -230,9 +233,11 @@ func (s *Server) paperViewAt(p config.Paper, revision int64) paperView {
 }
 
 func (s *Server) paperView(p config.Paper) paperView {
-	v := paperView{AgentRole: p.Role(), DeadlinePolicy: p.Policy(), DraftLead: p.DraftLead, Masthead: p.Masthead, Place: p.Place, Units: p.Units, Locale: p.Locale, Brief: p.Brief, Deadline: p.Deadline, Motto: p.Motto, Sections: p.Sections, Timezone: p.Timezone, Boxes: p.Boxes, Voice: p.Voice, Audio: s.Config().AudioOn(p), Sources: p.Sources, RetentionDays: p.RetentionDays, Gather: nil, Filters: p.Filters}
-	if len(s.Config().Gather.AllowPrivate) > 0 {
-		g := s.Config().Gather
+	cfg := s.Config()
+	v := paperView{AgentRole: p.Role(), DeadlinePolicy: p.Policy(), DraftLead: p.DraftLead, Masthead: p.Masthead, Place: p.Place, Units: p.Units, Locale: p.Locale, Brief: p.Brief, Deadline: p.Deadline, Motto: p.Motto, Sections: p.Sections, Timezone: p.Timezone, Boxes: p.Boxes, Voice: p.Voice, Audio: cfg.AudioOn(p), Sources: p.Sources, RetentionDays: p.RetentionDays, Gather: nil, Filters: p.Filters}
+	v.GNewsAPI = cfg.Server.GNewsAPI.Key() != "" && len(p.ActiveGNews()) > 0
+	if len(cfg.Gather.AllowPrivate) > 0 {
+		g := cfg.Gather
 		v.Gather = &g
 	}
 	if v.DraftLead == "" {

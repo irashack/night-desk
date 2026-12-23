@@ -11,6 +11,7 @@ import (
 	"github.com/irashack/night-desk/internal/candidate"
 	"github.com/irashack/night-desk/internal/config"
 	"github.com/irashack/night-desk/internal/edition"
+	"github.com/irashack/night-desk/internal/gnewsapi"
 	"github.com/irashack/night-desk/internal/lean"
 	"github.com/irashack/night-desk/internal/store"
 	"github.com/irashack/night-desk/internal/webhook"
@@ -53,6 +54,7 @@ func Routes() []Route {
 		{Method: "POST", Path: "/api/v1/sections/{key}/sources", Summary: "Record a section's source discovery attempt and the feeds it verified (worker endpoint)", Capability: auth.Gather, PathParams: reflect.TypeFor[sectionPath](), Request: reflect.TypeFor[foundRequest](), Response: reflect.TypeFor[acceptedResponse](), Handler: (*Server).postFoundSources},
 		{Method: "POST", Path: "/api/v1/candidates", Summary: "Ingest immutable candidate snapshots (worker endpoint)", Capability: auth.Gather, Request: reflect.TypeFor[candidateBatch](), Response: reflect.TypeFor[acceptedResponse](), Handler: (*Server).postCandidates},
 		{Method: "POST", Path: "/api/v1/gather/dropped", Summary: "Count items a gathering run dropped with ingestion filters (worker endpoint)", Capability: auth.Gather, Request: reflect.TypeFor[droppedRequest](), Response: reflect.TypeFor[acceptedResponse](), Handler: (*Server).postDropped},
+		{Method: "POST", Path: "/api/v1/gather/gnews", Summary: "Run one due GNews API search for this paper (worker endpoint)", Capability: auth.Gather, Response: reflect.TypeFor[gnewsapi.Result](), Handler: (*Server).postGNews},
 		{Method: "POST", Path: "/api/v1/gather/health", Summary: "Count a gathering run's article fetches by host (worker endpoint)", Capability: auth.Gather, Request: reflect.TypeFor[healthReport](), Response: reflect.TypeFor[acceptedResponse](), Handler: (*Server).postHealth},
 		{Method: "POST", Path: "/api/v1/runs/{date}/claim", Summary: "Claim an exclusive expiring draft lease and reserve a share of the daily budget", Capability: auth.Draft, PathParams: reflect.TypeFor[datePath](), Request: reflect.TypeFor[store.DraftBudget](), Response: reflect.TypeFor[store.DraftLease](), Handler: (*Server).claimRun},
 		{Method: "POST", Path: "/api/v1/runs/{date}/report", Summary: "Settle attempt spending and optionally submit against the expected draft revision", Capability: auth.Draft, PathParams: reflect.TypeFor[datePath](), Request: reflect.TypeFor[runReportRequest](), Response: reflect.TypeFor[draftSubmitted](), Handler: (*Server).reportRun},

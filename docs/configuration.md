@@ -8,8 +8,9 @@ event stream.
 
 The backend implements the agent API, drafts, candidates, events, retained
 images, feedback retrieval, the deadline scheduler and administrative commands,
-plus the reader app. Source and article fetching and model calls do not
-run here; they run in `nightdesk gather`.
+plus the reader app. The gathering worker fetches feeds and articles and calls
+models. The server handles optional GNews API searches and can fetch a missing
+story when a reader opens it.
 
 Start with a private YAML configuration (relative server paths resolve to this file).
 This example is for running the binary directly; in a container, use
@@ -282,6 +283,62 @@ It is read at load/reload; missing, unreadable or invalid files reject the whole
 snapshot, and duplicate detection uses the resolved issuer/subject pair. File
 contents and reader configuration are never served by the agent API. After rotating
 only a subject file, send SIGHUP to reload it (the periodic watch tracks YAML mtime).
+
+### GNews API
+
+This optional source is separate from Google News RSS. Use it for topics that
+can wait. The [Free plan](https://gnews.io/pricing) delivers news **12 hours
+late**, returns up to ten articles per search and cuts content to 250 characters.
+Use it only for **personal, non-commercial papers**. Read the
+[terms](https://gnews.io/terms) and respect each publisher's rights. The server
+discards the snippet and content. It returns the title, publisher, link and
+original publication time so the worker can fetch the public page through the
+guarded client.
+
+Add these fields to your existing configuration, using a key dedicated to this
+installation. The example assumes a section named `games`.
+
+```yaml
+server:
+  gnews_api:
+    key_file: gnews-key
+papers:
+  - id: daily
+    gnews_api:
+      - query: chess
+        section: games
+      - query: '"high-speed rail" OR transit'
+```
+
+Keep the key in a private file outside version control, one line, readable by
+the server. Relative paths resolve beside the YAML file. Restart the server
+after adding or rotating the key. Omitting the key or leaving the file empty
+turns this source off. A configured file that cannot be read fails validation.
+Only the server needs HTTPS access to `gnews.io` for search.
+
+The operator chooses the searches. GNews receives the query and the supported
+language from the paper's `locale` (default English). An unsupported language
+leaves the search unrestricted. Use 1–200 characters, single spaces, balanced
+parentheses and double quotes around words with punctuation. See
+[query syntax](https://gnews.io/docs/query-syntax). An explicit `section`
+targets that declared key. Omit it to use sections that inherit paper sources.
+Searches pause if an edit removes their target or leaves no inheriting section
+for an untargeted search.
+
+The [limits](https://gnews.io/docs/error-handling) apply across all papers.
+Each worker request can start one search, the least recently started one due
+for that paper. With N configured searches across the installation, each waits
+at least `max(2 hours, N × 24 hours / 100)` between starts. Ten searches, for
+example, wait at least 2 hours 24 minutes each. Polling more often cannot
+shorten that interval.
+
+SQLite counts attempts, including timeouts, before sending them. The server
+spaces requests at least one second apart and pauses for a minute on HTTP 429.
+After 100 requests or a provider quota refusal, the worker endpoint reports
+`quota_used` with the next reset at midnight UTC. Restarting the server or
+changing the key preserves the count. Other installations cannot share this
+ledger. If you restore an older backup, leave this source off until the next
+reset to avoid spending the same requests twice.
 
 ### Several papers for one reader
 

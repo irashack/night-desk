@@ -33,6 +33,14 @@ a migration. Changes made since the snapshot are absent after rollback.
 
 ## Release notes that need action
 
+### Unreleased GNews API support
+
+Migration `033_gnews_api` adds a shared request counter and per-search start
+times. Existing papers need no changes. [GNews API](configuration.md#gnews-api)
+stays off until you configure a key file and paper searches. Back up the key
+file separately. Restoring a database can roll the counter back, so wait until
+the next midnight UTC to reenable searches after a restore.
+
 ### 0.20: several papers for one reader
 
 - **Check your `readers` lists before upgrading.** A reader named by `subject` or
