@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,11 +35,14 @@ type gnewsDesk struct {
 func newGNewsDesk(t *testing.T) *gnewsDesk {
 	t.Helper()
 	d := &gnewsDesk{pages: map[string]int{}, status: 200}
+	var mu sync.Mutex // pages are fetched in parallel
 	w, site, _, now := testWorker(t, http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" || r.Header.Get("X-Api-Key") != "" {
 			t.Error("a credential reached a publisher")
 		}
+		mu.Lock()
 		d.pages[r.Host+r.URL.Path]++
+		mu.Unlock()
 		if r.URL.Path == "/feed" {
 			fmt.Fprint(rw, `<rss version="2.0"><channel><title>Feed Wire</title><item><title>Shared story</title><link>http://daily.example/shared</link></item></channel></rss>`)
 			return

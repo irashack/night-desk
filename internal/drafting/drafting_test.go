@@ -452,3 +452,15 @@ func TestDraftTellsTheWriterAboutDelayedStories(t *testing.T) {
 		}
 	}
 }
+
+// Candidates carry no image address, so a draft keeps none.
+func TestDraftDropsModelImageURLs(t *testing.T) {
+	f := &fakeModels{t: t, draft: strings.Replace(goodDraft, `"url":`, `"image_url":"https://example.com/photo.jpg","url":`, 1)}
+	e, _, err := Draft(context.Background(), Models{Fast: f, Writer: f}, paper(), "", candidates(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := e.Sections[0].Items[0].ImageURL; u != nil {
+		t.Fatal("model image address kept:", *u)
+	}
+}

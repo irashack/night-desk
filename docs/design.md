@@ -165,7 +165,7 @@ agents the same way.
 **One guarded fetch client.** Every outbound fetch (feeds, redirects, news-search
 resolution, articles, images, webhooks and push) checks the resolved address in
 the dialer, after DNS, so DNS rebinding fails. Loopback, private, link-local,
-unique-local and 100.64.0.0/10 addresses are refused, and every redirect is
+unique-local, 100.64.0.0/10 and other special-use addresses are refused, and every redirect is
 checked again. Exact `host:port` exceptions (`gather.allow_private`) serve local
 feed services and local webhook receivers; images and push get none. An
 exception covers only requests for that destination that come from the

@@ -373,6 +373,11 @@ func constrain(e *edition.Edition, candidates []Candidate) []Problem {
 				leadDropped = leadDropped || item.ID == e.Lead
 				continue
 			}
+			if item.ImageURL != nil {
+				// Candidates carry no image address, so a draft has none to give.
+				problems = append(problems, Problem{Path: fmt.Sprintf("sections[%d].items[%d].image_url", i, j), Rule: "must be omitted from model drafts", Severity: edition.Warning})
+				item.ImageURL = nil
+			}
 			kept = append(kept, item)
 		}
 		section.Items = kept
