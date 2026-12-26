@@ -285,3 +285,23 @@ func TestFailedDraftBeforeDeadlineKeepsPublicationAttempts(t *testing.T) {
 		t.Fatal("the valid draft must publish at the deadline", run, err)
 	}
 }
+
+func TestDirectPublicationAfterMiss(t *testing.T) {
+	db := database(t, t.TempDir())
+	defer db.Close()
+	s := scope(t, db)
+	p := paper()
+	p.AgentRole = "author"
+	now := at("2026-10-30T12:00:00Z")
+	const date = "2026-10-30"
+	sched := runner(db, p, &now)
+	sched.Tick(ctx)
+	if err := db.Publish(ctx, s, date, body(), nil); err != nil {
+		t.Fatal(err)
+	}
+	sched.Tick(ctx)
+	run, err := db.EnsureRun(ctx, p.ID, date)
+	if err != nil || run.State != "published" {
+		t.Fatal(run, err)
+	}
+}

@@ -52,17 +52,25 @@ func Deadline(p config.Paper, now time.Time) (time.Time, error) {
 	if err != nil || h < 0 || h > 23 || m < 0 || m > 59 {
 		return time.Time{}, fmt.Errorf("deadline must be HH:MM")
 	}
-	midnight := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
-	for t := midnight; t.Before(midnight.Add(27 * time.Hour)); t = t.Add(time.Minute) {
+	// Local midnight itself may be repeated, so start before the date's first
+	// possible minute anywhere (UTC+14) and end after its last (UTC-12).
+	midnight := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
+	var last time.Time
+	for t := midnight.Add(-14 * time.Hour); t.Before(midnight.Add(37 * time.Hour)); t = t.Add(time.Minute) {
 		v := t.In(loc)
 		if v.Year() != local.Year() || v.YearDay() != local.YearDay() {
 			continue
 		}
 		if v.Hour()*60+v.Minute() >= h*60+m {
-			return t, nil
+			return v, nil
 		}
+		last = v
 	}
-	return midnight, nil
+	if last.IsZero() {
+		return time.Time{}, fmt.Errorf("the date does not exist in the paper's timezone")
+	}
+	// The clocks skipped the rest of the day: its last minute stands in.
+	return last, nil
 }
 
 // Run catches up today's policy immediately, then checks once per minute. Only
@@ -96,6 +104,8 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		if p.Deadline == nil {
 			continue
 		}
+		// An earlier paper's publication can take minutes and cross midnight.
+		now := s.now()
 		deadline, err := Deadline(p, now)
 		if err != nil {
 			s.failed(p.ID)
@@ -151,6 +161,15 @@ func (s *Scheduler) paper(ctx context.Context, p config.Paper, date string, due 
 	if live, err := s.Store.LiveDraftLease(ctx, p.ID, date, s.now()); err != nil || live {
 		return err
 	}
+	// Checked before a missed run's early return: an author may publish directly
+	// after the deadline.
+	published, err := s.Store.RunPublished(ctx, p.ID, date)
+	if err != nil {
+		return err
+	}
+	if published {
+		return s.Store.FinishRun(ctx, p.ID, date, "published")
+	}
 	// After a missed deadline the policy waits for a late draft with a body.
 	// A late lease that ended without one (failed, or expired) returns the run
 	// to missed without spending a publication attempt: drafting retries are
@@ -169,13 +188,6 @@ func (s *Scheduler) paper(ctx context.Context, p config.Paper, date string, due 
 		if err != nil {
 			return err
 		}
-	}
-	published, err := s.Store.RunPublished(ctx, p.ID, date)
-	if err != nil {
-		return err
-	}
-	if published {
-		return s.Store.FinishRun(ctx, p.ID, date, "published")
 	}
 	if !due {
 		return nil
