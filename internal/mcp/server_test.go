@@ -110,6 +110,11 @@ func TestMCPAgainstNightDesk(t *testing.T) {
 	}
 	for _, tool := range tools.Tools {
 		route, exists := want[tool.Name]
+		for _, other := range route.OrCapabilities {
+			if !strings.Contains(tool.Description, string(route.Capability)+" or "+string(other)) {
+				t.Fatalf("missing alternative capability: %s", tool.Description)
+			}
+		}
 		if !exists || !strings.Contains(tool.Description, string(route.Capability)) {
 			t.Fatalf("unexpected or undocumented tool: %s", tool.Name)
 		}
