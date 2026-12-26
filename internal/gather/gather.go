@@ -236,7 +236,7 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 				continue
 			}
 			feed, exists := feedCache[feedURL]
-			if !exists && w.past(stop) {
+			if !exists && (w.past(stop) || attempted >= MaxItems) {
 				continue
 			}
 			if !exists {

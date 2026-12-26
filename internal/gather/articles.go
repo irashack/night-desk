@@ -21,7 +21,7 @@ import (
 // may succeed later, and stop hammering a host that keeps failing.
 const (
 	// articleAttempts bounds tries per URL; only 429, 5xx and requests that got
-	// no response are retried.
+	// no complete response are retried.
 	articleAttempts = 3
 	retryBase       = 500 * time.Millisecond
 	retryCap        = 5 * time.Second
@@ -148,7 +148,7 @@ func (a *articles) read(ctx context.Context, link string) ([]byte, string, error
 			return page, final, nil
 		}
 		var status *fetch.StatusError
-		retry := errors.Is(err, fetch.ErrRequest) || errors.As(err, &status) && (status.Code == 429 || status.Code >= 500)
+		retry := errors.Is(err, fetch.ErrRequest) || errors.Is(err, fetch.ErrRead) || errors.As(err, &status) && (status.Code == 429 || status.Code >= 500)
 		delay := min(retryBase<<(attempt-1), retryCap)
 		if status != nil && status.RetryAfter > delay {
 			delay = status.RetryAfter

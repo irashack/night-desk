@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -268,5 +269,23 @@ func TestWorkerForgetsIdleHosts(t *testing.T) {
 		if _, ok := w.hosts[host]; ok != want {
 			t.Errorf("%s kept %v, want %v", host, ok, want)
 		}
+	}
+}
+
+func TestInterruptedArticleRetry(t *testing.T) {
+	var hits atomic.Int32
+	w, site, delays, _ := testWorker(t, http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			rw.Header().Set("Content-Length", "20")
+			fmt.Fprint(rw, "partial")
+			return
+		}
+		fmt.Fprint(rw, "complete")
+	}))
+	c, allow := client(site)
+	defer c.CloseIdleConnections()
+	data, _, err := w.articles(c, allow).read(context.Background(), site.URL)
+	if err != nil || string(data) != "complete" || len(*delays) != 1 {
+		t.Fatal(string(data), err, *delays)
 	}
 }

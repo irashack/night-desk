@@ -102,7 +102,7 @@ func (s *Server) fetchPage(scope auth.PaperScope, link, key string, done chan st
 	}
 	retry := time.Time{}
 	var status *fetch.StatusError
-	if errors.Is(err, fetch.ErrRequest) || errors.As(err, &status) && (status.Code == 429 || status.Code >= 500) {
+	if errors.Is(err, fetch.ErrRequest) || errors.Is(err, fetch.ErrRead) || errors.As(err, &status) && (status.Code == 429 || status.Code >= 500) {
 		retry = now.Add(pageRetry)
 	}
 	if s.Log != nil {
