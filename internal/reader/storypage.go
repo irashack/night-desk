@@ -20,7 +20,7 @@ const (
 	// pageDeadline bounds one fetch, an AMP fallback included. The fetch
 	// finishes and is kept even if the reader leaves first.
 	pageDeadline = 25 * time.Second
-	// pageRetry is how long a fetch that may work later (no response, 429,
+	// pageRetry is how long a fetch that may work later (no complete response, 429,
 	// 5xx) waits before the next open tries again. Other failures are final.
 	pageRetry = time.Hour
 )

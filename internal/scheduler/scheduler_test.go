@@ -412,20 +412,26 @@ func TestDeadlineOnUnusualMidnights(t *testing.T) {
 	}
 }
 
+// A slow paper that carries the tick past midnight must not cost the next paper
+// its edition for the date that just ended.
 func TestTickCrossesLocalMidnight(t *testing.T) {
 	db := database(t, t.TempDir())
 	defer db.Close()
 	first, second := paper(), paper()
 	second.ID = "second"
-	now := at("2026-10-31T04:59:59Z")
+	late := "23:59"
+	second.Deadline = &late
+	now := at("2026-10-31T04:59:45Z")
 	s := runner(db, first, &now)
 	s.Config = func() *config.Config { return &config.Config{Papers: []config.Paper{first, second}} }
+	published := map[string]string{}
 	s.Publisher = policyFunc(func(_ context.Context, p config.Paper, date string) error {
-		if p.ID == second.ID {
-			t.Error("applied the previous date's deadline", date)
-		}
-		now = now.Add(time.Minute)
+		published[p.ID] = date
+		now = now.Add(20 * time.Second)
 		return nil
 	})
 	s.Tick(ctx)
+	if published[first.ID] != "2026-10-30" || published[second.ID] != "2026-10-30" {
+		t.Fatal(published)
+	}
 }

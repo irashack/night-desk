@@ -104,8 +104,8 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		if p.Deadline == nil {
 			continue
 		}
-		// An earlier paper's publication can take minutes and cross midnight.
-		now := s.now()
+		// Every paper is judged by the tick's start: publishing an earlier paper
+		// can cross midnight, and a fresh clock would skip a deadline just before it.
 		deadline, err := Deadline(p, now)
 		if err != nil {
 			s.failed(p.ID)
