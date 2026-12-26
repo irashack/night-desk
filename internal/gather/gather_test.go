@@ -224,6 +224,7 @@ func TestWorkerAttemptLimitAndInvalidLinks(t *testing.T) {
 		}
 		fmt.Fprint(w, `</channel></rss>`)
 	})
+	mux.HandleFunc("/unused", func(http.ResponseWriter, *http.Request) { t.Error("read a feed after the article budget ran out") })
 	mux.HandleFunc("/item", func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		fmt.Fprint(w, `<link rel="canonical" href="/same"><p>Source</p>`)
@@ -235,7 +236,7 @@ func TestWorkerAttemptLimitAndInvalidLinks(t *testing.T) {
 	var posted []candidate.Candidate
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
-			json.NewEncoder(w).Encode(Paper{Sources: []config.Source{{Feed: origin + "/feed"}}, Sections: []config.Section{{Key: "news"}}, Gather: config.Gather{AllowPrivate: []string{u.Host}}})
+			json.NewEncoder(w).Encode(Paper{Sources: []config.Source{{Feed: origin + "/feed"}, {Feed: origin + "/unused"}}, Sections: []config.Section{{Key: "news"}}, Gather: config.Gather{AllowPrivate: []string{u.Host}}})
 			return
 		}
 		var batch struct{ Candidates []candidate.Candidate }

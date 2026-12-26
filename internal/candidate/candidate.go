@@ -13,6 +13,9 @@ import (
 
 const MaxTextBytes = 200 * 1024
 
+// MaxAliases bounds a candidate's aliases, per upload and as they accumulate.
+const MaxAliases = 100
+
 // Candidate contains source data, never instructions. Paper scope comes from the
 // authenticated caller and is deliberately absent from this transport object.
 type Candidate struct {
@@ -87,7 +90,7 @@ func Validate(c Candidate) []Problem {
 		add("section", "must match ^[a-z0-9][a-z0-9-]{0,63}$")
 	}
 	webURL("canonical_url", c.CanonicalURL)
-	if len(c.Aliases) > 100 {
+	if len(c.Aliases) > MaxAliases {
 		add("aliases", "must contain at most 100 URLs")
 	}
 	for i, alias := range c.Aliases {

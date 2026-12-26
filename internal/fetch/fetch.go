@@ -28,6 +28,9 @@ var ErrRefused = errors.New("non-public address")
 // connection or timeout failure.
 var ErrRequest = errors.New("request failed")
 
+// ErrRead is a response whose body ended early: like ErrRequest, it may work later.
+var ErrRead = errors.New("response read failed")
+
 // StatusError is a response other than 200. RetryAfter is the server's
 // Retry-After delay in seconds, when it gave one.
 type StatusError struct {
@@ -200,14 +203,14 @@ func ReadBody(resp *http.Response, maxBytes int64) ([]byte, error) {
 	// Avoid overflowing maxBytes+1, even for a caller-supplied extreme limit.
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes))
 	if err != nil {
-		return nil, errors.New("response read failed")
+		return nil, ErrRead
 	}
 	if int64(len(b)) == maxBytes {
 		var extra [1]byte
 		if n, err := io.ReadFull(resp.Body, extra[:]); n > 0 {
 			return nil, ErrTooLarge
 		} else if err != nil && err != io.EOF {
-			return nil, errors.New("response read failed")
+			return nil, ErrRead
 		}
 	}
 	return b, nil

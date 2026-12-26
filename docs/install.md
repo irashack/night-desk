@@ -265,7 +265,7 @@ fetches, stores what it has and drafts; the rest of the pass follows right after
 worker key, worker config and any model key or prompt files it names, read-only;
 never mount `/data`, the database, OIDC secrets or the publishing `agent.key`.
 
-Article fetches retry only 429, 5xx and requests that got no response, at most
+Article fetches retry only 429, 5xx and requests that got no complete response, at most
 three tries each with short backoff (honoring `Retry-After` up to five seconds) and
 at most 30 seconds of waiting per run; other 4xx responses and refused addresses
 fail at once. A host with three failed articles in a row cools off for 30 minutes

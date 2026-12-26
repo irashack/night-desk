@@ -713,7 +713,7 @@ gathering worker's stored copy of the page; when the worker kept none, the serve
 fetches the page the first time a reader opens the reading view (fetch on first
 open), through the same guarded client as every other fetch, so it never reaches
 a private address, and keeps the text with the paper's snapshots. Concurrent
-opens share one fetch. A page that answers with no response, 429 or a 5xx is
+opens share one fetch. A page that answers with no complete response, 429 or a 5xx is
 tried again on an open an hour later; any other failure (another HTTP error, a
 refused address, a page over 5 MB or with no text) is final, and the edition
 then offers only the outlet link. Text that looks shorter than the piece (a

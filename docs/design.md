@@ -177,7 +177,7 @@ no redirects. The server's own outbound traffic is short and listed: image
 retention at publish, OIDC discovery, weather, webhook delivery, web push, a
 story's page on its first open in the reader (public addresses only, no
 `gather.allow_private` exception, 10 seconds a request, one try or one an hour
-after no response, 429 or a 5xx) and,
+after no complete response, 429 or a 5xx) and,
 when the operator configures one, the text-to-speech service that renders audio
 editions (`server.audio.base_url`, the operator's own address, sent only script
 text; no redirects are followed).
@@ -456,7 +456,7 @@ port is unmaintained; if Readability proves too weak, a trafilatura sidecar can
 replace the extractor without touching the rest.
 
 **Fetching that degrades gently.** Retries depend on the status (429, 5xx and no
-response only; refused addresses never), with a per-run retry budget and a cool-off
+complete response only; refused addresses never), with a per-run retry budget and a cool-off
 for hosts that keep failing. The cool-off lives in the worker process, because the
 worker has no database and forgetting it on restart costs at most a few more tries.
 Articles are fetched on a small pool with a per-host limit and assembled in feed

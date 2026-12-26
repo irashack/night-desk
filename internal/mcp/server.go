@@ -58,8 +58,12 @@ func New(serverURL, keyFile string, client *http.Client) (*mcp.Server, error) {
 		if route.Tool == "" {
 			continue
 		}
+		grants := string(route.Capability)
+		for _, other := range route.OrCapabilities {
+			grants += " or " + string(other)
+		}
 		server.AddTool(&mcp.Tool{
-			Name: route.Tool, Description: route.Summary + ". Requires capability: " + string(route.Capability) + ".",
+			Name: route.Tool, Description: route.Summary + ". Requires capability: " + grants + ".",
 			InputSchema: route.ToolInputSchema(),
 		}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return call(ctx, &httpClient, origin, key, route, req.Params.Arguments), nil

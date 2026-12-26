@@ -50,6 +50,10 @@ func (s *Store) UpsertCandidates(ctx context.Context, scope auth.PaperScope, bat
 		seen[c.CanonicalURL] = true
 		merged := []string{}
 		for _, alias := range append(aliases, c.Aliases...) {
+			// Keep the first ones seen; an older, larger row stays but never grows.
+			if len(merged) >= max(candidate.MaxAliases, len(aliases)) {
+				break
+			}
 			if !seen[alias] {
 				seen[alias] = true
 				merged = append(merged, alias)

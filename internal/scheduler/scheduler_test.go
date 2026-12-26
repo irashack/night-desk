@@ -392,3 +392,46 @@ func TestTickPrunesExpiredSnapshotsWithoutWorker(t *testing.T) {
 		t.Fatalf("after an hour: %v", got)
 	}
 }
+
+func TestDeadlineOnUnusualMidnights(t *testing.T) {
+	for _, tc := range []struct{ name, zone, wall, now, want string }{
+		// Midnight itself was repeated: the first 00:30 counts, not the second.
+		{"repeated midnight", "Asia/Amman", "00:30", "2021-10-29T12:00:00Z", "2021-10-28T21:30:00Z"},
+		// Clocks jump from 23:00 to midnight, so 23:30 never comes: the date's
+		// last minute stands in for it.
+		{"skipped last hour", "America/Nuuk", "23:30", "2026-03-28T12:00:00Z", "2026-03-29T00:59:00Z"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := paper()
+			p.Timezone, p.Deadline = tc.zone, &tc.wall
+			got, err := scheduler.Deadline(p, at(tc.now))
+			if err != nil || !got.Equal(at(tc.want)) {
+				t.Fatal(got, err)
+			}
+		})
+	}
+}
+
+// A slow paper that carries the tick past midnight must not cost the next paper
+// its edition for the date that just ended.
+func TestTickCrossesLocalMidnight(t *testing.T) {
+	db := database(t, t.TempDir())
+	defer db.Close()
+	first, second := paper(), paper()
+	second.ID = "second"
+	late := "23:59"
+	second.Deadline = &late
+	now := at("2026-10-31T04:59:45Z")
+	s := runner(db, first, &now)
+	s.Config = func() *config.Config { return &config.Config{Papers: []config.Paper{first, second}} }
+	published := map[string]string{}
+	s.Publisher = policyFunc(func(_ context.Context, p config.Paper, date string) error {
+		published[p.ID] = date
+		now = now.Add(20 * time.Second)
+		return nil
+	})
+	s.Tick(ctx)
+	if published[first.ID] != "2026-10-30" || published[second.ID] != "2026-10-30" {
+		t.Fatal(published)
+	}
+}

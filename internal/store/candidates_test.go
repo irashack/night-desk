@@ -522,3 +522,25 @@ func TestCandidateTextPrefersFetchedSnapshot(t *testing.T) {
 		t.Fatalf("feed link lookup: %q %v %v", text, ok, err)
 	}
 }
+
+func TestCandidateAliasLimitAcrossBatches(t *testing.T) {
+	s, _ := open(t)
+	a := scope(t, s, "daily")
+	c := exampleCandidate()
+	for _, prefix := range []string{"first", "second"} {
+		c.Aliases = nil
+		for i := range candidate.MaxAliases {
+			c.Aliases = append(c.Aliases, "https://example.com/"+prefix+strings.Repeat("x", i))
+		}
+		if err := s.UpsertCandidates(ctx, a, []candidate.Candidate{c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := s.CandidatePage(ctx, a, "", time.Time{}, time.Time{}, 0, 10)
+	if err != nil || len(page) != 1 {
+		t.Fatal(err, len(page))
+	}
+	if n := len(page[0].Aliases); n != candidate.MaxAliases || page[0].Aliases[0] != "https://example.com/first" {
+		t.Fatal(n)
+	}
+}

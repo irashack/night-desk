@@ -195,3 +195,19 @@ func TestFetchOnOpenSharesOneFetch(t *testing.T) {
 		t.Fatal("fetchable with fetch_on_open off")
 	}
 }
+
+// A page whose body ended early may work later, unlike a refusal.
+func TestInterruptedPageIsRetriedLater(t *testing.T) {
+	f := modeSetup(t, config.Auth{Mode: config.AuthNone})
+	scope := paperScope(t, f.db, "a")
+	const link = "https://example.test/cut-short"
+	f.s.FetchPage = (&pageStub{calls: map[string]int{}, reply: map[string]func() (string, error){
+		link: func() (string, error) { return "", fetch.ErrRead },
+	}}).fetch
+	if err := f.s.openPage(t.Context(), scope, link); err != nil {
+		t.Fatal(err)
+	}
+	if attempt, tried, err := f.db.StoryPage(t.Context(), scope, link); err != nil || !tried || attempt.OK || attempt.RetryAt.IsZero() {
+		t.Fatalf("interrupted page is final: %+v %v %v", attempt, tried, err)
+	}
+}
