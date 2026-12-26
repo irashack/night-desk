@@ -72,6 +72,8 @@ func (s *Store) CandidatePage(ctx context.Context, scope auth.PaperScope, sectio
 		for _, alias := range c.Aliases {
 			c.Repeat = c.Repeat || recent[alias]
 		}
+		// An older row can hold more than one candidate may carry.
+		c.Aliases = c.Aliases[:min(len(c.Aliases), candidate.MaxAliases)]
 		out = append(out, c)
 	}
 	return out, rows.Err()
